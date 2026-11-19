@@ -380,19 +380,32 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   const reviewPayment = useCallback<AdminData['reviewPayment']>(
     (number, approve, reason = '') => {
       const now = new Date().toISOString()
-      change(number, o => ({
-        ...o,
-        paymentStatus: approve ? 'Paid' : 'Payment Rejected',
-        payment: {
-          ...o.payment,
-          verifiedAt: approve ? now : undefined,
-          rejectionReason: approve ? undefined : reason,
-        },
-        history: [
-          ...o.history,
-          { at: now, text: approve ? 'Easypaisa payment approved' : `Easypaisa payment rejected: ${reason}` },
-        ],
-      }))
+      change(number, o => {
+        // Approving confirms an order that was waiting; rejecting sends a confirmed one back to wait
+        const status =
+          approve && o.status === 'Pending Confirmation'
+            ? 'Confirmed'
+            : !approve && o.status === 'Confirmed'
+              ? 'Pending Confirmation'
+              : o.status
+        return {
+          ...o,
+          status,
+          paymentStatus: approve ? 'Paid' : 'Payment Rejected',
+          payment: {
+            ...o.payment,
+            verifiedAt: approve ? now : undefined,
+            rejectionReason: approve ? undefined : reason,
+          },
+          history: [
+            ...o.history,
+            { at: now, text: approve ? 'Easypaisa payment approved' : `Easypaisa payment rejected: ${reason}` },
+            ...(status === 'Confirmed' && o.status !== 'Confirmed'
+              ? [{ at: now, text: 'Order confirmed once the payment was verified' }]
+              : []),
+          ],
+        }
+      })
       if (live) persist(() => adminReviewPayment(number, approve, reason))
     },
     [change, live, persist],

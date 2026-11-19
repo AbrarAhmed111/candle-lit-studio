@@ -10,9 +10,11 @@ import { formatPKR } from '@/lib/pricing'
 import type { PaymentStatus } from '@/types'
 
 const tabs: { key: PaymentStatus; label: string }[] = [
-  { key: 'Pending Verification', label: 'To check' },
+  { key: 'Pending Verification', label: 'Submitted, to verify' },
+  { key: 'Awaiting Payment', label: 'Not paid yet' },
+  { key: 'Verification Required', label: 'More details asked' },
   { key: 'Payment Rejected', label: 'Rejected, waiting for the customer' },
-  { key: 'Paid', label: 'Paid' },
+  { key: 'Paid', label: 'Verified' },
 ]
 
 /** Easypaisa transfers: check each one against the account, then approve or reject it */
@@ -30,13 +32,16 @@ export default function EasypaisaPayments() {
     <>
       <HowItWorks id="payments">
         <p>
-          Every order is paid by Easypaisa. The customer sends the money to your account, then gives the transaction ID
-          and a screenshot at checkout.
+          Every order is paid by Easypaisa. Customers place the order first, then send the money to your account and
+          enter the transaction ID (and, if they like, a screenshot) on their payment page. Some send the receipt on
+          WhatsApp instead: open the order and record the transaction ID they gave you.
         </p>
         <p>
-          Open your Easypaisa app and find the payment. If the amount and transaction ID match, press{' '}
-          <strong>Approve</strong>. Then confirm the order as usual. If it does not match, open the order and press{' '}
-          <strong>Reject payment</strong>: the customer is emailed the reason and can send new details.
+          Open your Easypaisa app and find the payment. A screenshot is not proof: only approve once you see the money
+          in your account. If the amount and transaction ID match, press <strong>Approve</strong>. That confirms the
+          order and emails the customer. If it does not match, open the order and press <strong>Reject payment</strong>:
+          the customer is emailed the reason and can send new details. For orders still <strong>Not paid yet</strong>,
+          open the order to send a reminder on WhatsApp or by email.
         </p>
       </HowItWorks>
 
@@ -49,8 +54,10 @@ export default function EasypaisaPayments() {
         />
         <Kpi
           label="Waiting for the customer"
-          value={String(list('Payment Rejected').length)}
-          hint="Rejected, new details due"
+          value={String(
+            list('Awaiting Payment').length + list('Verification Required').length + list('Payment Rejected').length,
+          )}
+          hint={`${formatPKR(sum('Awaiting Payment') + sum('Verification Required') + sum('Payment Rejected'))} not paid or not verified`}
         />
         <Kpi label="Received by Easypaisa" value={formatPKR(sum('Paid'))} hint="All time" />
       </div>
@@ -122,10 +129,14 @@ export default function EasypaisaPayments() {
                     </td>
                     <td className={`${td} text-right tabular-nums`}>{formatPKR(o.total)}</td>
                     <td className={`${td} text-right`}>
-                      {tab === 'Pending Verification' ? (
+                      {tab !== 'Pending Verification' && tab !== 'Paid' ? (
+                        <Link href={`/admin/orders/${o.number}#pay-h`} className="btn-outline min-h-10 px-3 text-sm">
+                          Remind customer
+                        </Link>
+                      ) : tab === 'Pending Verification' ? (
                         <div className="flex justify-end gap-2">
                           <Link href={`/admin/orders/${o.number}#pay-h`} className="btn-outline min-h-10 px-3 text-sm">
-                            See screenshot
+                            Details
                           </Link>
                           <button
                             type="button"

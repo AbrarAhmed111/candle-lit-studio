@@ -183,7 +183,7 @@ export const sampleOrders: Order[] = [
 export const faqs = [
   {
     q: 'How do I pay?',
-    a: 'Every order is paid by Easypaisa. At checkout we show our Easypaisa number and the exact amount, delivery included. Send it from your Easypaisa app or any bank app, then add the transaction ID and a screenshot. We check the payment and confirm your order, usually within a few hours.',
+    a: 'Every order is paid by Easypaisa. Place your order first: the next page shows our Easypaisa account and the exact amount, delivery included. Send it from your Easypaisa app, then enter the transaction ID on that page (a screenshot is optional, or send your receipt on WhatsApp). We verify the payment and confirm your order, usually within a few hours. The link in your order email brings you back to the payment page any time.',
   },
   {
     q: 'How long does delivery take?',

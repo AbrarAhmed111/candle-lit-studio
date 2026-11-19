@@ -9,7 +9,8 @@ const hiddenOn = ['/checkout']
 
 export default function WhatsAppButton() {
   const pathname = usePathname()
-  if (hiddenOn.some(p => pathname.startsWith(p))) return null
+  // The payment page has its own "Send Receipt on WhatsApp" button
+  if (hiddenOn.some(p => pathname.startsWith(p)) || /^\/order\/[^/]+\/pay$/.test(pathname)) return null
 
   return (
     <a

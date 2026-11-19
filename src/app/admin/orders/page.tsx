@@ -20,6 +20,7 @@ import {
   th,
 } from '@/components/admin/ui'
 import { orderFlow, paymentFlow } from '@/data/admin'
+import { easypaisaStatuses, paymentStatusLabel } from '@/lib/payments'
 import { formatPKR } from '@/lib/pricing'
 import type { OrderStatus } from '@/types'
 import HowItWorks from '@/components/admin/HowItWorks'
@@ -119,7 +120,7 @@ function Orders() {
         o.customer.city,
         o.lines.reduce((n, l) => n + l.qty, 0),
         o.total,
-        o.paymentStatus,
+        paymentStatusLabel(o.paymentStatus),
         o.status,
         o.shipment?.courier ?? '',
         o.shipment?.trackingId ?? '',
@@ -130,7 +131,7 @@ function Orders() {
     <>
       <PageHeader
         title="Orders"
-        text="Every order is paid by Easypaisa. Check the payment, confirm, pack, then dispatch."
+        text="Every order is paid by Easypaisa. Customers order first, then pay. Verify the payment (that confirms the order), pack, then dispatch."
       >
         <button
           type="button"
@@ -212,9 +213,18 @@ function Orders() {
           className={`${input} min-w-0`}
         >
           <option value="">Any payment status</option>
-          {paymentFlow.map(p => (
-            <option key={p}>{p}</option>
-          ))}
+          <optgroup label="Easypaisa">
+            {easypaisaStatuses.map(p => (
+              <option key={p} value={p}>
+                {paymentStatusLabel(p)}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Older cash on delivery">
+            {paymentFlow.map(p => (
+              <option key={p}>{p}</option>
+            ))}
+          </optgroup>
         </select>
         <select
           aria-label="City"

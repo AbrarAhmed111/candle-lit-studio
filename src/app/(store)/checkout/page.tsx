@@ -6,11 +6,11 @@ import { FormEvent, useRef, useState } from 'react'
 import { Lock } from 'lucide-react'
 import ProductPhoto from '@/components/store/ProductPhoto'
 import OrderSummary from '@/components/store/OrderSummary'
-import EasypaisaPayment, { type PaymentErrors } from '@/components/store/EasypaisaPayment'
-import { cleanReference, validReference } from '@/lib/payments'
-import { cities } from '@/data/store'
+import EasypaisaLogo from '@/components/store/EasypaisaLogo'
+import { easypaisaCheckoutText, paymentPagePath } from '@/lib/payments'
+import { cities, store } from '@/data/store'
 import { computeTotals, formatPKR, normalisePkMobile } from '@/lib/pricing'
-import { nextOrderNumber, rememberOrderAccess, saveOrder } from '@/lib/orders'
+import { checkoutKeyFor, forgetCheckoutKey, nextOrderNumber, rememberOrderAccess, saveOrder } from '@/lib/orders'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { placeOrder } from '@/lib/actions/store'
 import toast from 'react-hot-toast'
@@ -66,10 +66,6 @@ export default function CheckoutPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({})
   const [placing, setPlacing] = useState(false)
   const [placeError, setPlaceError] = useState<string | null>(null)
-  // Easypaisa transfer details
-  const [reference, setReference] = useState('')
-  const [proof, setProof] = useState<string | null>(null)
-  const [payErrors, setPayErrors] = useState<PaymentErrors>({})
   const formRef = useRef<HTMLFormElement>(null)
 
   useSaveCart(cartId, fields, totals)
@@ -90,20 +86,16 @@ export default function CheckoutPage() {
       formRef.current?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus()
       return
     }
-    const pay: PaymentErrors = {}
-    if (!validReference(reference)) pay.reference = 'Enter the transaction ID from your Easypaisa receipt.'
-    if (!proof) pay.proof = 'Add a screenshot of your payment.'
-    setPayErrors(pay)
-    if (pay.reference || pay.proof) {
-      formRef.current?.querySelector<HTMLElement>(`[name="${pay.reference ? 'reference' : 'proof'}"]`)?.focus()
-      return
-    }
-
     setPlacing(true)
     setPlaceError(null)
 
     if (isSupabaseConfigured) {
-      // The database checks stock, prices and the coupon again before it accepts the order
+      // The same key goes with every retry of this exact checkout, so the
+      // database returns the first order instead of making a second one
+      const lines = totals.lines.map(l => ({ variantId: l.variant.id, colour: l.colour, qty: l.qty }))
+      const checkoutKey = checkoutKeyFor(JSON.stringify([lines, totals.coupon?.code ?? null, fields]))
+      // The database checks stock, prices and the coupon again before it accepts the order.
+      // The order is created now; the customer pays by Easypaisa on the next page.
       const result = await placeOrder({
         customer: {
           name: fields.name.trim(),
@@ -116,10 +108,10 @@ export default function CheckoutPage() {
           postalCode: fields.postalCode.trim() || undefined,
           notes: fields.notes.trim() || undefined,
         },
-        lines: totals.lines.map(l => ({ variantId: l.variant.id, colour: l.colour, qty: l.qty })),
+        lines,
         couponCode: totals.coupon?.code ?? null,
         cartId,
-        payment: { reference, proof: proof! },
+        checkoutKey,
       })
       if (!result.ok) {
         setPlacing(false)
@@ -128,8 +120,9 @@ export default function CheckoutPage() {
         return
       }
       rememberOrderAccess(result.data.number, result.data.accessToken)
+      forgetCheckoutKey()
       resetCartId()
-      router.push(`/order/${result.data.number}?placed=1&t=${result.data.accessToken}`)
+      router.push(paymentPagePath(result.data.number, result.data.accessToken) + '&placed=1')
       dispatch(clearCart())
       return
     }
@@ -164,11 +157,10 @@ export default function CheckoutPage() {
       shipping: totals.shipping,
       total: totals.total,
       paymentMethod: 'Easypaisa',
-      paymentStatus: 'Pending Verification',
-      payment: { reference: cleanReference(reference), submittedAt: new Date().toISOString() },
+      paymentStatus: 'Awaiting Payment',
     }
     saveOrder(order)
-    router.push(`/order/${order.number}?placed=1`)
+    router.push(`${paymentPagePath(order.number)}?placed=1`)
     dispatch(clearCart())
   }
 
@@ -332,22 +324,36 @@ export default function CheckoutPage() {
             <h2 id="payment-h" className="text-3xl">
               Payment
             </h2>
-            <div className="mt-6">
-              <EasypaisaPayment
-                amount={fields.city ? totals.total : null}
-                reference={reference}
-                onReference={value => {
-                  setReference(value)
-                  setPayErrors(e => ({ ...e, reference: undefined }))
-                }}
-                proof={proof}
-                onProof={path => {
-                  setProof(path)
-                  if (path) setPayErrors(e => ({ ...e, proof: undefined }))
-                }}
-                errors={payErrors}
-              />
-            </div>
+            <fieldset className="mt-6">
+              <legend className="sr-only">Payment method</legend>
+              {/* Every order, in every city, is paid by Easypaisa */}
+              <label className="flex cursor-pointer items-start gap-4 rounded-xl border-2 border-espresso bg-linen p-5">
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="Easypaisa"
+                  checked
+                  readOnly
+                  className="mt-1.5 h-4 w-4 shrink-0 accent-espresso"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-lg font-medium">Pay Through Easypaisa</span>
+                    <EasypaisaLogo height={28} decorative />
+                  </span>
+                  <span className="mt-1.5 block text-[0.95rem] text-umber">{easypaisaCheckoutText}</span>
+                  <span className="mt-1.5 block text-[0.95rem] text-umber">
+                    After placing your order, you&apos;ll receive our payment details and can submit your transaction ID
+                    and payment receipt for verification.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
+            {isSupabaseConfigured && !store.easypaisaNumber && (
+              <p role="alert" className="mt-4 rounded-xl border border-wine/30 bg-wine/5 p-4 text-wine">
+                Online payment is being set up. Please call or WhatsApp us on {store.phone} to place your order.
+              </p>
+            )}
           </section>
         </div>
 
@@ -379,8 +385,11 @@ export default function CheckoutPage() {
               </p>
             )}
             <button type="submit" disabled={placing} className="btn-primary w-full">
-              {placing ? 'Placing your order…' : `Place order, ${formatPKR(totals.total)} paid by Easypaisa`}
+              {placing ? 'Placing your order…' : `Place order, ${formatPKR(totals.total)}`}
             </button>
+            <p className="mt-3 flex items-center justify-center gap-2 text-center text-sm text-umber">
+              Pay by <EasypaisaLogo height={16} /> on the next page
+            </p>
             <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-sm text-umber">
               <Lock size={13} /> Your details are used only to deliver this order.
             </p>

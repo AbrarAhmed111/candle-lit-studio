@@ -4,6 +4,7 @@ import { ArrowUpRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 import type { OrderStatus, PaymentStatus } from '@/types'
+import { paymentStatusLabel } from '@/lib/payments'
 
 export const card = 'rounded-2xl border border-hairline bg-linen'
 export const input =
@@ -111,7 +112,9 @@ const paymentTone: Record<PaymentStatus, string> = {
   'Reconciliation Required': 'bg-ember/25 text-toffee',
   Disputed: 'bg-wine/15 text-wine',
   Adjusted: 'bg-wax text-espresso',
+  'Awaiting Payment': 'bg-wax text-umber',
   'Pending Verification': 'bg-ember/25 text-toffee',
+  'Verification Required': 'bg-ember/25 text-toffee',
   Paid: 'bg-sage/15 text-sage',
   'Payment Rejected': 'bg-wine/15 text-wine',
 }
@@ -128,7 +131,7 @@ export function StatusBadge({ status }: { status: OrderStatus }) {
 }
 
 export function PaymentBadge({ status }: { status: PaymentStatus }) {
-  return <span className={clsx(badge, paymentTone[status])}>{status}</span>
+  return <span className={clsx(badge, paymentTone[status])}>{paymentStatusLabel(status)}</span>
 }
 
 export function Kpi({

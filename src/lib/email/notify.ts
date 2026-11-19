@@ -22,6 +22,10 @@ export const loadStore = async (db: Db) => {
     lowStock: (data?.low_stock_threshold as number) ?? 5,
     reviewDays: (data?.review_request_days as number) ?? 3,
     cartHours: (data?.abandoned_cart_hours as number) ?? 24,
+    phone: (data?.phone as string) ?? '',
+    whatsapp: (data?.whatsapp as string) ?? '',
+    easypaisaName: (data?.easypaisa_name as string) || ((data?.name as string) ?? ''),
+    easypaisaNumber: (data?.easypaisa_number as string) ?? '',
   }
 }
 
@@ -62,7 +66,12 @@ export async function sendTemplate(db: Db, store: Awaited<ReturnType<typeof load
   const email = renderEmail({
     subject: template.subject ?? store.name,
     body: template.body,
-    values: { store_name: store.name, ...values },
+    values: {
+      store_name: store.name,
+      // Shown as a number people can type into WhatsApp
+      store_whatsapp: store.whatsapp ? `+${store.whatsapp.replace(/\D/g, '')}` : store.phone,
+      ...values,
+    },
     storeName: store.name,
     footer: store.footer,
     unsubscribeUrl: options.unsubscribeUrl,
@@ -98,6 +107,10 @@ export const loadOrder = async (db: Db, number: string) => {
   return order ? { order, lines: lines ?? [], shipment } : null
 }
 
+/** The customer's own payment page. The secret in the link opens it without signing in. */
+export const paymentUrl = (o: { number: string; access_token: string }) =>
+  `${siteUrl}/order/${encodeURIComponent(o.number)}/pay?t=${o.access_token}`
+
 /** How the order is paid, in words for {{payment_note}} and {{cancel_payment_note}} */
 const paymentWords = (o: any) => {
   const total = formatPKR(o.total)
@@ -110,10 +123,12 @@ const paymentWords = (o: any) => {
       : 'If your Easypaisa payment reached us, we will contact you to return it.'
   const note =
     o.payment_status === 'Paid'
-      ? `Total ${total}, paid by Easypaisa. Thank you.`
+      ? `Total ${total}, paid by Easypaisa. Your payment is verified. Thank you.`
       : o.payment_status === 'Payment Rejected'
-        ? `Total ${total}. We could not confirm your Easypaisa payment yet.`
-        : `Total ${total}, paid by Easypaisa. We are checking your payment and will confirm it shortly.`
+        ? `Total ${total}. We could not verify your Easypaisa payment yet.`
+        : o.payment_status === 'Awaiting Payment' || o.payment_status === 'Verification Required'
+          ? `Total ${total}, to pay by Easypaisa. Your order is waiting for your payment: open your payment page (button below) for our Easypaisa account details, then send us your transaction ID.`
+          : `Total ${total}, paid by Easypaisa. We have your payment details and are verifying them now.`
   return { note, cancel, method }
 }
 
@@ -131,6 +146,7 @@ export const orderValues = (o: any, lines: any[], shipment: any): EmailValues =>
   )
   const payment = paymentWords(o)
   return {
+    payment_url: o.access_token ? paymentUrl(o) : `${siteUrl}/track-order?order=${o.number}`,
     payment_method: payment.method,
     payment_note: payment.note,
     cancel_payment_note: payment.cancel,
@@ -168,7 +184,11 @@ export async function notifyOrderPlaced(number: string) {
     const [store, data] = await Promise.all([loadStore(db), loadOrder(db, number)])
     if (!data) return
     const values = orderValues(data.order, data.lines, data.shipment)
-    const track = { label: 'Track your order', href: `${siteUrl}/track-order?order=${number}` }
+    // An unpaid Easypaisa order links straight to its payment page
+    const track =
+      data.order.payment_method === 'Easypaisa' && data.order.payment_status !== 'Paid'
+        ? { label: 'Complete your Easypaisa payment', href: paymentUrl(data.order) }
+        : { label: 'Track your order', href: `${siteUrl}/track-order?order=${number}` }
     await Promise.allSettled([
       data.order.customer_email &&
         sendTemplate(db, store, {
@@ -317,8 +337,13 @@ async function notifyLowStock(db: Db, store: Awaited<ReturnType<typeof loadStore
 
 // ---------- Easypaisa payments ----------
 
-/** The owner approved or rejected a payment: the customer hears either way */
-export async function notifyPaymentReviewed(number: string, approved: boolean, reason?: string) {
+/**
+ * The owner approved or rejected a payment: the customer hears either way.
+ * Approving also confirms the order, so the usual "order confirmed" email
+ * follows. Both are sent once per order (dedupe keys), and each can be
+ * switched off in Messages.
+ */
+export async function notifyPaymentReviewed(number: string, approved: boolean, reason?: string, confirmed = false) {
   if (!ready()) return
   const db = createServiceClient()
   if (!db) return
@@ -334,16 +359,17 @@ export async function notifyPaymentReviewed(number: string, approved: boolean, r
       // A second rejection (after new details) must reach the customer too
       dedupeKey: approved ? `${templateId}:${number}` : undefined,
       button: approved
-        ? { label: 'View your order', href: `${siteUrl}/track-order?order=${number}` }
-        : { label: 'Send payment details', href: `${siteUrl}/track-order?order=${number}` },
+        ? { label: 'View your order', href: paymentUrl(data.order) }
+        : { label: 'Send payment details', href: paymentUrl(data.order) },
     })
   } catch (error) {
     console.error('[email] payment reviewed', number, error)
   }
+  if (approved && confirmed) await notifyOrderStatus(number, 'Confirmed')
 }
 
-/** A customer sent new payment details after a rejection */
-export async function notifyPaymentResubmitted(number: string) {
+/** A customer sent payment details: the owner checks them */
+export async function notifyPaymentSubmitted(number: string) {
   if (!ready()) return
   const db = createServiceClient()
   if (!db) return
@@ -358,7 +384,42 @@ export async function notifyPaymentResubmitted(number: string) {
       button: { label: 'Check the payment', href: `${siteUrl}/admin/orders/${number}` },
     })
   } catch (error) {
-    console.error('[email] payment resubmitted', number, error)
+    console.error('[email] payment submitted', number, error)
+  }
+}
+
+/**
+ * The team asks the customer for their payment confirmation by email.
+ * Succeeds only when the email provider accepted the message.
+ */
+export async function sendPaymentReminder(number: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured || !emailConfigured())
+    return {
+      ok: false,
+      error: 'Email sending is not set up yet. Ask your website developer to finish the email setup.',
+    }
+  const db = createServiceClient()
+  if (!db)
+    return {
+      ok: false,
+      error: 'Email sending is not set up yet. Ask your website developer to finish the email setup.',
+    }
+  try {
+    const [store, data] = await Promise.all([loadStore(db), loadOrder(db, number)])
+    if (!data) return { ok: false, error: 'Order not found.' }
+    if (!data.order.customer_email) return { ok: false, error: 'This customer gave no email address.' }
+    const result = await sendTemplate(db, store, {
+      templateId: 'e-payment-reminder',
+      to: data.order.customer_email,
+      values: orderValues(data.order, data.lines, data.shipment),
+      orderNumber: number,
+      button: { label: 'Open my payment page', href: paymentUrl(data.order) },
+    })
+    if (!result) return { ok: false, error: 'The payment reminder email is switched off in Messages.' }
+    return result.ok ? { ok: true } : { ok: false, error: `The email could not be sent: ${result.error}` }
+  } catch (error) {
+    console.error('[email] payment reminder', number, error)
+    return { ok: false, error: 'The email could not be sent. Try again in a moment.' }
   }
 }
 

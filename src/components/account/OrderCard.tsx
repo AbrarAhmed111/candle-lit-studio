@@ -6,6 +6,8 @@ import toast from 'react-hot-toast'
 import ProductPhoto from '@/components/store/ProductPhoto'
 import { StatusBadge } from '@/components/admin/ui'
 import { getProductById } from '@/data/products'
+import EasypaisaLogo from '@/components/store/EasypaisaLogo'
+import { paymentNeeded, paymentPagePath, paymentStatusText } from '@/lib/payments'
 import { formatDate, formatPKR } from '@/lib/pricing'
 import { useAppDispatch } from '@/store/store'
 import { addItem, setDrawer } from '@/store/cart/CartSlice'
@@ -54,9 +56,17 @@ export default function OrderCard({ order }: { order: Order }) {
             </Link>
           </h3>
           <p className="mt-1 text-sm text-umber">
-            Placed {formatDate(order.placedAt)}. {items} {items === 1 ? 'item' : 'items'}, {formatPKR(order.total)},{' '}
-            {order.paymentMethod === 'Easypaisa' ? 'paid by Easypaisa' : 'cash on delivery'}.
+            Placed {formatDate(order.placedAt)}. {items} {items === 1 ? 'item' : 'items'}, {formatPKR(order.total)}
+            {order.paymentMethod === 'Easypaisa' ? '.' : ', cash on delivery.'}
           </p>
+          {order.paymentMethod === 'Easypaisa' && (
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <EasypaisaLogo height={16} />
+              <span className={paymentNeeded(order) ? 'font-medium text-caramel' : 'text-umber'}>
+                {paymentStatusText[order.paymentStatus] ?? order.paymentStatus}
+              </span>
+            </p>
+          )}
         </div>
         <StatusBadge status={order.status} />
       </div>
@@ -97,6 +107,11 @@ export default function OrderCard({ order }: { order: Order }) {
       )}
 
       <div className="mt-5 flex flex-wrap gap-2">
+        {paymentNeeded(order) && (
+          <Link href={paymentPagePath(order.number)} className="btn-primary min-h-11 px-5 text-sm">
+            Complete payment
+          </Link>
+        )}
         <Link href={`/account/orders/${order.number}`} className="btn-outline min-h-11 px-5 text-sm">
           View order
         </Link>

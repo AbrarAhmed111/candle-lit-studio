@@ -8,6 +8,7 @@ import CandleArt from '@/components/store/CandleArt'
 import { localOrders, orderAccess } from '@/lib/orders'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getPlacedOrder } from '@/lib/actions/store'
+import { paymentNeeded, paymentPagePath } from '@/lib/payments'
 import type { Order } from '@/types'
 
 // Confirmation page. Only orders placed from this browser open here;
@@ -16,6 +17,8 @@ export default function OrderPage() {
   const { number } = useParams<{ number: string }>()
   const token = useSearchParams().get('t')
   const [order, setOrder] = useState<Order | null | undefined>(undefined)
+  const [reload, setReload] = useState(0)
+  const secret = token ?? (typeof window === 'undefined' ? null : orderAccess(number.toUpperCase()))
 
   useEffect(() => {
     const wanted = number.toUpperCase()
@@ -26,7 +29,7 @@ export default function OrderPage() {
     const secret = token ?? orderAccess(wanted)
     if (!secret) return setOrder(null)
     getPlacedOrder(wanted, secret).then(r => setOrder(r.ok ? r.data : null))
-  }, [number, token])
+  }, [number, token, reload])
 
   if (order === undefined) {
     return <div className="page py-24 text-center text-umber">Loading your order…</div>
@@ -53,14 +56,21 @@ export default function OrderPage() {
         <div>
           <h1 className="text-4xl italic sm:text-5xl">Thank you, {order.customer.name.split(' ')[0]}.</h1>
           <p className="mt-3 max-w-lg text-wax/85">
-            We have received your order. We will call or WhatsApp {order.customer.phone} to confirm it before we pack.
-            {order.customer.email && ` A confirmation is on its way to ${order.customer.email}.`}
+            {paymentNeeded(order)
+              ? 'We have received your order. Please complete your Easypaisa payment so we can confirm and prepare it.'
+              : `We have received your order. We will call or WhatsApp ${order.customer.phone} if we need anything.`}
+            {order.customer.email && ` Order updates go to ${order.customer.email}.`}
           </p>
+          {paymentNeeded(order) && (
+            <Link href={paymentPagePath(order.number, secret)} className="btn-light mt-5">
+              Complete your Easypaisa payment
+            </Link>
+          )}
         </div>
       </div>
 
       <div className="mt-12">
-        <OrderDetails order={order} />
+        <OrderDetails order={order} onPaymentSent={() => setReload(n => n + 1)} />
       </div>
 
       <div className="mt-12 flex flex-wrap gap-3">

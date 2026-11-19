@@ -180,65 +180,165 @@ describe('colours', () => {
 })
 
 describe('Easypaisa payments', () => {
+  // These tests place many orders: keep enough of the default candle for the tests after them
+  beforeAll(() => t.q(`update variants set stock = stock + 50 where id = 'p01-220'`))
+
   const statusOf = async (n: string) =>
     (
-      await t.q<{ status: string; payment_status: string; payment_method: string }>(
-        `select status, payment_status, payment_method from orders where number = $1`,
+      await t.q<{ status: string; payment_status: string; payment_method: string; payment_reference: string | null }>(
+        `select status, payment_status, payment_method, payment_reference from orders where number = $1`,
         [n],
       )
     )[0]
+  const submissions = async (n: string) =>
+    t.q<{ reference: string; proof: string | null; status: string; source: string }>(
+      `select reference, proof, status, source from payment_submissions where order_number = $1 order by id`,
+      [n],
+    )
+  const events = async (n: string) =>
+    (await t.q<{ kind: string }>(`select kind from payment_events where order_number = $1 order by id`, [n])).map(
+      e => e.kind,
+    )
+  const submit = (n: string, access: { phone?: string; token?: string | null }, reference: string, proof?: string) =>
+    t.asRole('anon', null, `select submit_payment($1, $2, $3::uuid, $4, $5) r`, [
+      n,
+      access.phone ?? '',
+      access.token ?? null,
+      reference,
+      proof ?? null,
+    ])
 
-  it('takes every order as Easypaisa waiting for a check, in any city', async () => {
+  it('creates every order first, waiting for its Easypaisa payment, in any city', async () => {
     for (const city of ['Quetta', 'Lahore']) {
       const order = await place({}, { city, phone: city === 'Quetta' ? '03000000021' : '03000000022' })
       expect(await statusOf(order.number)).toMatchObject({
         payment_method: 'Easypaisa',
-        payment_status: 'Pending Verification',
+        payment_status: 'Awaiting Payment',
         status: 'Pending Confirmation',
+        payment_reference: null,
       })
+      expect(await events(order.number)).toEqual(['order_created'])
     }
   })
 
-  it('needs a transaction ID and a screenshot', async () => {
-    const noId = orderPayload({ payment: { ...easypaisa(), reference: '' } }, { phone: '03000000023' })
-    expect(await fails(`select place_order($1::jsonb)`, [noId])).toMatch(/transaction ID/)
-    const noShot = orderPayload({ payment: { reference: 'TID99999991', proof: '' } }, { phone: '03000000023' })
-    expect(await fails(`select place_order($1::jsonb)`, [noShot])).toMatch(/screenshot/)
-    const fakeShot = orderPayload(
-      { payment: { reference: 'TID99999992', proof: 'checkout/99999999-0000-0000-0000-000000000000.jpg' } },
-      { phone: '03000000023' },
+  it('ignores a cash on delivery request: every order is Easypaisa', async () => {
+    const order = await place({ paymentMethod: 'Cash on Delivery' }, { city: 'Quetta', phone: '03000000028' })
+    expect((await statusOf(order.number)).payment_method).toBe('Easypaisa')
+  })
+
+  it('returns the first order when the same checkout is sent twice', async () => {
+    const checkoutKey = '6f1d1c2e-8a7b-4c3d-9e0f-112233445566'
+    const before = await stock('p01-220')
+    const first = await place({ checkoutKey }, { phone: '03000000029' })
+    const again = await place({ checkoutKey }, { phone: '03000000029' })
+    expect(again.number).toBe(first.number)
+    expect(again.accessToken).toBe(first.accessToken)
+    expect(await stock('p01-220')).toBe(before - 1)
+  })
+
+  it('takes a transaction ID with or without a screenshot, from the secret link only', async () => {
+    const order = await place({}, { phone: '03000000030' })
+    // The order number alone opens nothing
+    expect(await fails(`select submit_payment($1, '', null, 'TID55550001', null)`, [order.number])).toMatch(/INVALID/)
+    expect(await fails(`select submit_payment($1, '03009999999', null, 'TID55550001', null)`, [order.number])).toMatch(
+      /INVALID/,
     )
-    expect(await fails(`select place_order($1::jsonb)`, [fakeShot])).toMatch(/screenshot/)
+    expect(
+      await fails(`select submit_payment($1, '', gen_random_uuid(), 'TID55550001', null)`, [order.number]),
+    ).toMatch(/INVALID/)
+
+    await submit(order.number, { token: order.accessToken }, 'tid-5555-0001')
+    expect(await statusOf(order.number)).toMatchObject({
+      payment_status: 'Pending Verification',
+      payment_reference: 'TID55550001',
+      status: 'Pending Confirmation',
+    })
+    // Replacing it with a screenshot keeps the first one in the history
+    const shot = easypaisa()
+    await submit(order.number, { token: order.accessToken }, 'TID55550001', shot.proof)
+    expect(await submissions(order.number)).toEqual([
+      { reference: 'TID55550001', proof: null, status: 'Replaced', source: 'customer' },
+      { reference: 'TID55550001', proof: shot.proof, status: 'Submitted', source: 'customer' },
+    ])
+    expect(await events(order.number)).toEqual([
+      'order_created',
+      'details_submitted',
+      'details_resubmitted',
+      'screenshot_uploaded',
+    ])
+  })
+
+  it('checks the transaction ID and the screenshot', async () => {
+    const order = await place({}, { phone: '03000000031' })
+    const access = { token: order.accessToken }
+    for (const bad of ['', '12345', 'x'.repeat(31)]) {
+      await expect(submit(order.number, access, bad)).rejects.toThrow(/transaction ID/)
+    }
+    await expect(
+      submit(order.number, access, 'TID55550002', 'checkout/99999999-0000-0000-0000-000000000000.jpg'),
+    ).rejects.toThrow(/screenshot/)
+    await expect(submit(order.number, access, 'TID55550002', 'other/../../secret.jpg')).rejects.toThrow(/screenshot/)
+    expect((await statusOf(order.number)).payment_status).toBe('Awaiting Payment')
   })
 
   it('refuses a transaction ID that already paid for another order', async () => {
-    const payment = easypaisa()
-    await place({ payment }, { phone: '03000000024' })
-    const again = orderPayload(
-      { payment: { ...easypaisa(), reference: payment.reference.toLowerCase() } },
-      {
-        phone: '03000000025',
-      },
-    )
-    expect(await fails(`select place_order($1::jsonb)`, [again])).toMatch(/already used/)
+    const first = await place({}, { phone: '03000000024' })
+    await submit(first.number, { token: first.accessToken }, 'TID55550003')
+    const second = await place({}, { phone: '03000000025' })
+    await expect(submit(second.number, { token: second.accessToken }, 'tid55550003')).rejects.toThrow(/already used/)
   })
 
-  it('keeps an unpaid order from moving forward until the owner approves', async () => {
+  it('keeps an unpaid order from moving forward, and approving confirms it once', async () => {
     const order = await place({}, { phone: '03000000026' })
     expect(await fails(`update orders set status = 'Confirmed' where number = $1`, [order.number])).toMatch(
       /PAYMENT_UNVERIFIED/,
     )
+    await submit(order.number, { phone: '03000000026' }, 'TID55550004')
+    // Customers cannot approve their own payment
     await expect(
       t.asRole('authenticated', BUYER, `select admin_review_payment($1, true)`, [order.number]),
     ).rejects.toThrow(/FORBIDDEN/)
-    await t.asRole('authenticated', OWNER, `select admin_review_payment($1, true)`, [order.number])
-    expect((await statusOf(order.number)).payment_status).toBe('Paid')
-    await t.q(`update orders set status = 'Confirmed' where number = $1`, [order.number])
-    expect((await statusOf(order.number)).status).toBe('Confirmed')
+    await expect(
+      t.asRole('anon', null, `update orders set payment_status = 'Paid' where number = $1 returning number`, [
+        order.number,
+      ]),
+    ).resolves.toEqual([])
+    const [{ r }] = await t.asRole<{ r: { confirmed: boolean } }>(
+      'authenticated',
+      OWNER,
+      `select admin_review_payment($1, true) r`,
+      [order.number],
+    )
+    expect(r.confirmed).toBe(true)
+    expect(await statusOf(order.number)).toMatchObject({ payment_status: 'Paid', status: 'Confirmed' })
+    const verified = (
+      await t.q<{ by: string; at: string }>(
+        `select payment_verified_by by, payment_verified_at at from orders where number = $1`,
+        [order.number],
+      )
+    )[0]
+    expect(verified.by).toBe(OWNER.id)
+    expect(verified.at).toBeTruthy()
+    // A second press does nothing twice
+    await expect(
+      t.asRole('authenticated', OWNER, `select admin_review_payment($1, true)`, [order.number]),
+    ).rejects.toThrow(/ALREADY/)
+    expect(await events(order.number)).toEqual([
+      'order_created',
+      'details_submitted',
+      'payment_approved',
+      'order_confirmed',
+    ])
+    // Nothing more can be sent for a verified payment
+    await expect(submit(order.number, { phone: '03000000026' }, 'TID55550005')).rejects.toThrow(/already verified/)
   })
 
-  it('lets the customer send new details after a rejection', async () => {
+  it('rejects with a reason, keeps the order open, and takes corrected details', async () => {
     const order = await place({}, { phone: '03000000027' })
+    await submit(order.number, { token: order.accessToken }, 'TID55550006')
+    await expect(
+      t.asRole('authenticated', OWNER, `select admin_review_payment($1, false, '')`, [order.number]),
+    ).rejects.toThrow(/INVALID: reason/)
     await t.asRole(
       'authenticated',
       OWNER,
@@ -246,45 +346,96 @@ describe('Easypaisa payments', () => {
       [order.number],
     )
     const rejected = (
-      await t.q<{ payment_status: string; payment_rejection_reason: string }>(
-        `select payment_status, payment_rejection_reason from orders where number = $1`,
+      await t.q<{ payment_status: string; payment_rejection_reason: string; status: string }>(
+        `select payment_status, payment_rejection_reason, status from orders where number = $1`,
         [order.number],
       )
     )[0]
     expect(rejected).toMatchObject({
       payment_status: 'Payment Rejected',
       payment_rejection_reason: 'Amount received was Rs. 500 short',
+      status: 'Pending Confirmation',
     })
+    // The older page's function still works and keeps both submissions
     const fresh = easypaisa()
-    expect(
-      await fails(`select resubmit_payment($1, '03009999999', null, $2, $3)`, [
-        order.number,
-        fresh.reference,
-        fresh.proof,
-      ]),
-    ).toMatch(/INVALID/)
     await t.asRole('anon', null, `select resubmit_payment($1, '03000000027', null, $2, $3)`, [
       order.number,
       fresh.reference,
       fresh.proof,
     ])
     expect((await statusOf(order.number)).payment_status).toBe('Pending Verification')
-    expect(
-      await fails(`select resubmit_payment($1, '03000000027', null, $2, $3)`, [
-        order.number,
-        'TID12345678',
-        fresh.proof,
-      ]),
-    ).toMatch(/not waiting/)
+    expect((await submissions(order.number)).map(s => s.status)).toEqual(['Rejected', 'Submitted'])
   })
 
-  it('keeps payment screenshots private', async () => {
-    const shots = await t.asRole<{ n: number }>(
-      'anon',
-      null,
-      `select count(*)::int n from storage.objects where bucket_id = 'payment-proofs'`,
+  it('records details received on WhatsApp and reminders the team sent', async () => {
+    const order = await place({}, { phone: '03000000032' })
+    await expect(
+      t.asRole('authenticated', BUYER, `select admin_record_payment($1, 'TID55550007', '')`, [order.number]),
+    ).rejects.toThrow(/FORBIDDEN/)
+    await t.asRole('authenticated', OWNER, `select admin_log_payment_request($1, 'whatsapp', false, '')`, [
+      order.number,
+    ])
+    // A reminder for an order with no details yet leaves it waiting for payment
+    expect((await statusOf(order.number)).payment_status).toBe('Awaiting Payment')
+    await t.asRole('authenticated', OWNER, `select admin_record_payment($1, 'TID55550007', 'Receipt on WhatsApp')`, [
+      order.number,
+    ])
+    expect((await submissions(order.number))[0]).toMatchObject({ source: 'team', status: 'Submitted' })
+    await t.asRole('authenticated', OWNER, `select admin_log_payment_request($1, 'email', false, 'SMTP down')`, [
+      order.number,
+    ])
+    expect((await statusOf(order.number)).payment_status).toBe('Pending Verification')
+    await t.asRole('authenticated', OWNER, `select admin_log_payment_request($1, 'email', true, '')`, [order.number])
+    expect((await statusOf(order.number)).payment_status).toBe('Verification Required')
+    expect(await events(order.number)).toEqual([
+      'order_created',
+      'whatsapp_link_opened',
+      'details_recorded',
+      'email_reminder_failed',
+      'email_reminder_sent',
+      'details_requested',
+    ])
+    // The customer can answer with new details
+    await submit(order.number, { token: order.accessToken }, 'TID55550008')
+    expect((await statusOf(order.number)).payment_status).toBe('Pending Verification')
+
+    const [{ r }] = await t.asRole<{ r: { submissions: unknown[]; events: { kind: string; by?: string }[] } }>(
+      'authenticated',
+      OWNER,
+      `select admin_payment_record($1) r`,
+      [order.number],
     )
-    expect(shots[0].n).toBe(0)
+    expect(r.submissions).toHaveLength(2)
+    expect(r.events.find(e => e.kind === 'details_recorded')?.by).toBe('Owner')
+    await expect(t.asRole('authenticated', BUYER, `select admin_payment_record($1)`, [order.number])).rejects.toThrow(
+      /FORBIDDEN/,
+    )
+  })
+
+  it('logs page visits for the customer, once an hour, with the secret link only', async () => {
+    const order = await place({}, { phone: '03000000033' })
+    const log = (token: string | null, kind = 'instructions_viewed') =>
+      t.asRole('anon', null, `select log_payment_activity($1, '', $2::uuid, $3)`, [order.number, token, kind])
+    await log(order.accessToken)
+    await log(order.accessToken)
+    await log(null)
+    await log(order.accessToken, 'whatsapp_receipt_opened')
+    await expect(log(order.accessToken, 'payment_approved')).rejects.toThrow(/INVALID/)
+    expect(await events(order.number)).toEqual(['order_created', 'instructions_viewed', 'whatsapp_receipt_opened'])
+  })
+
+  it('keeps payment screenshots, submissions and payment history private', async () => {
+    for (const sql of [
+      `select count(*)::int n from storage.objects where bucket_id = 'payment-proofs'`,
+      `select count(*)::int n from payment_submissions`,
+      `select count(*)::int n from payment_events`,
+    ]) {
+      expect((await t.asRole<{ n: number }>('anon', null, sql))[0].n).toBe(0)
+      expect((await t.asRole<{ n: number }>('authenticated', BUYER, sql))[0].n).toBe(0)
+    }
+    expect(
+      (await t.asRole<{ n: number }>('authenticated', OWNER, `select count(*)::int n from payment_events`))[0].n,
+    ).toBeGreaterThan(0)
   })
 })
 

@@ -12,9 +12,12 @@ import {
   notifyInquiry,
   notifyNewSubscriber,
   notifyOrderPlaced,
-  notifyPaymentResubmitted,
+  notifyPaymentSubmitted,
 } from '@/lib/email/notify'
-import { cleanReference } from '@/lib/payments'
+import { cleanReference, validReference } from '@/lib/payments'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const PROOF_PATH = /^checkout\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/
 
 export type CheckoutInput = {
   customer: {
@@ -30,17 +33,20 @@ export type CheckoutInput = {
   }
   lines: { variantId: string; colour?: string; qty: number }[]
   couponCode?: string | null
-  /** The Easypaisa transfer: transaction ID and the uploaded screenshot's path */
-  payment: { reference: string; proof: string }
+  /** Random id kept for this checkout attempt, so a double tap or retry never makes a second order */
+  checkoutKey?: string
   /** The browser's cart id, so a saved cart is marked as recovered */
   cartId?: string | null
   /** Join the newsletter with the checkout email */
   subscribe?: boolean
 }
 
-export type PlacedOrder = { number: string; accessToken: string; total: number }
+export type PlacedOrder = { number: string; accessToken: string; total: number; repeat?: boolean }
 
-/** Places an Easypaisa order. Prices, stock, the coupon and the payment details are checked again in the database. */
+/**
+ * Places an Easypaisa order, before it is paid. Prices, stock and the coupon
+ * are checked again in the database. The customer pays on the payment page next.
+ */
 export async function placeOrder(input: CheckoutInput): Promise<ActionResult<PlacedOrder>> {
   if (!isSupabaseConfigured) return fail(NOT_CONNECTED)
   const phone = normalisePkMobile(input.customer.phone)
@@ -53,7 +59,7 @@ export async function placeOrder(input: CheckoutInput): Promise<ActionResult<Pla
     payload: {
       ...input,
       customer: { ...input.customer, phone },
-      payment: { reference: cleanReference(input.payment.reference), proof: input.payment.proof },
+      checkoutKey: input.checkoutKey && UUID.test(input.checkoutKey) ? input.checkoutKey : undefined,
     },
   })
   if (error) return fail(friendly(error.message))
@@ -64,8 +70,9 @@ export async function placeOrder(input: CheckoutInput): Promise<ActionResult<Pla
   // Stock and sold counts changed
   revalidateTag(CATALOG_TAG)
   const placed = data as PlacedOrder
-  // Confirmation, owner alert and low-stock alerts. A failed email never fails the order.
-  await notifyOrderPlaced(placed.number)
+  // Confirmation with the payment link, owner alert and low-stock alerts.
+  // A failed email never fails the order. A repeated request was emailed the first time.
+  if (!placed.repeat) await notifyOrderPlaced(placed.number)
   return ok(placed)
 }
 
@@ -135,26 +142,55 @@ export async function requestCancellation(
   return ok(null)
 }
 
-/** After a rejected payment the customer sends a new transaction ID and screenshot */
-export async function resubmitPayment(values: {
-  number: string
-  phone?: string
-  token?: string | null
-  reference: string
-  proof: string
-}): Promise<ActionResult> {
+/** Who may act on an order's payment: the secret link, the phone used at checkout, or the signed-in owner */
+type OrderAccess = { number: string; phone?: string; token?: string | null }
+
+const accessArgs = (a: OrderAccess) => ({
+  order_number: a.number,
+  phone: (a.phone && normalisePkMobile(a.phone)) || '',
+  token: a.token && UUID.test(a.token) ? a.token : null,
+})
+
+/**
+ * The customer sends their Easypaisa transaction ID and, if they like, a
+ * screenshot. Allowed until the payment is verified, so they can correct or
+ * replace it. Earlier details are kept for the team.
+ */
+export async function submitPayment(
+  values: OrderAccess & { reference: string; proof?: string | null },
+): Promise<ActionResult<{ resubmitted: boolean }>> {
   if (!isSupabaseConfigured) return fail(NOT_CONNECTED)
+  const reference = cleanReference(values.reference)
+  if (!validReference(reference)) return fail('Enter the transaction ID (TID) from your Easypaisa receipt.')
+  if (values.proof && !PROOF_PATH.test(values.proof)) return fail('Choose the screenshot again, then send.')
   const supabase = await createClient()
-  const { error } = await supabase.rpc('resubmit_payment', {
-    order_number: values.number,
-    phone: (values.phone && normalisePkMobile(values.phone)) || '',
-    token: values.token && /^[0-9a-f-]{36}$/i.test(values.token) ? values.token : null,
-    reference: cleanReference(values.reference),
-    proof: values.proof,
+  const { data, error } = await supabase.rpc('submit_payment', {
+    ...accessArgs(values),
+    reference,
+    proof: values.proof || null,
   })
   if (error) return fail(friendly(error.message))
-  await notifyPaymentResubmitted(values.number)
-  return ok(null)
+  // The owner hears about every new set of details to check
+  await notifyPaymentSubmitted(values.number)
+  return ok({ resubmitted: Boolean((data as { resubmitted?: boolean })?.resubmitted) })
+}
+
+/** @deprecated Kept for older links. Use submitPayment. */
+export async function resubmitPayment(values: OrderAccess & { reference: string; proof: string }) {
+  return submitPayment(values)
+}
+
+/**
+ * Notes that the customer opened their payment page or the WhatsApp receipt
+ * link. Opening WhatsApp is recorded as just that: it does not mean a receipt
+ * was sent, and it never changes the payment status.
+ */
+export async function logPaymentActivity(
+  values: OrderAccess & { kind: 'instructions_viewed' | 'whatsapp_receipt_opened' },
+): Promise<void> {
+  if (!isSupabaseConfigured) return
+  const supabase = await createClient()
+  await supabase.rpc('log_payment_activity', { ...accessArgs(values), kind: values.kind })
 }
 
 /** Remembers a checkout cart so a reminder email can bring the customer back */

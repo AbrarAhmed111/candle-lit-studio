@@ -238,7 +238,11 @@ export default function AdminOrderPage() {
         <p role="status" className="mt-6 rounded-2xl bg-ember/20 p-4 text-toffee">
           {order.paymentStatus === 'Payment Rejected'
             ? 'Waiting for the customer to send new Easypaisa details. The order stays on hold until then.'
-            : 'Check the Easypaisa payment below first. Once you approve it, you can confirm the order.'}{' '}
+            : order.paymentStatus === 'Awaiting Payment'
+              ? 'The customer has not sent Easypaisa payment details yet. Send a reminder below if it has been a while.'
+              : order.paymentStatus === 'Verification Required'
+                ? 'You asked the customer for more payment details. The order stays on hold until you verify the payment.'
+                : 'Verify the Easypaisa payment below. Approving it confirms the order.'}{' '}
           <a href="#pay-h" className="link">
             Go to the payment
           </a>
