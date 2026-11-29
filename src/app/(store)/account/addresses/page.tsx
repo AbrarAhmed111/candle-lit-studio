@@ -116,7 +116,8 @@ export default function AccountAddresses() {
         open={editing !== null}
         onClose={() => setEditing(null)}
         label={editing === 'new' ? 'Add address' : 'Edit address'}
-        className="max-w-lg rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-lg rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         {editing !== null && (
           <AddressForm
@@ -133,7 +134,8 @@ export default function AccountAddresses() {
         open={removing !== null}
         onClose={() => setRemoving(null)}
         label="Delete address"
-        className="max-w-md rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-md rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         <h2 className="pr-10 text-3xl">Delete this address?</h2>
         <p className="mt-2 text-umber">

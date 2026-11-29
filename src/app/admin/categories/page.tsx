@@ -138,7 +138,8 @@ export default function AdminCategoriesPage() {
         open={editing !== null}
         onClose={() => setEditing(null)}
         label={editing === 'new' ? 'Add category' : 'Edit category'}
-        className="max-w-2xl rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-2xl rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         {editing !== null && (
           <CategoryForm
@@ -157,7 +158,8 @@ export default function AdminCategoriesPage() {
         open={removing !== null}
         onClose={() => setRemoving(null)}
         label="Delete category"
-        className="max-w-md rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-md rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         <h2 className="pr-10 text-3xl">Delete {removing?.name}?</h2>
         {removing && count(removing.slug) > 0 ? (

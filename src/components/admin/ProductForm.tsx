@@ -413,7 +413,8 @@ export default function ProductForm({ product }: { product?: AdminProduct }) {
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         label="Delete product"
-        className="max-w-md rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-md rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         <h2 className="pr-10 text-3xl">Delete {product?.name}?</h2>
         {inOrders > 0 ? (

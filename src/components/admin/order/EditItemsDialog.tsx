@@ -145,7 +145,8 @@ export default function EditItemsDialog({ order, onClose }: { order: AdminOrder;
       open
       onClose={onClose}
       label="Edit items"
-      className="max-w-2xl rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+      className="max-w-2xl rounded-[2rem] bg-ivory shadow-2xl"
+      bodyClassName="p-6 sm:p-8"
     >
       <h2 className="pr-10 text-3xl">Edit {order.number}</h2>
       <p className="mt-2 text-umber">
@@ -154,16 +155,20 @@ export default function EditItemsDialog({ order, onClose }: { order: AdminOrder;
       <ul className="mt-6 divide-y divide-hairline border-y border-hairline">
         {lines.map((l, i) => {
           const o = find(l)
+          const name = o
+            ? `${o.product.name}, ${o.variant.label}${l.colour ? `, ${l.colour}` : ''}`
+            : 'Size no longer sold'
           return (
-            <li key={l.variantId + i} className="flex flex-wrap items-center gap-3 py-3">
-              <span className="min-w-0 flex-1">
-                {o ? `${o.product.name}, ${o.variant.label}${l.colour ? `, ${l.colour}` : ''}` : 'Size no longer sold'}
+            <li key={l.variantId + i} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+              {/* Phones: the name gets its own line, the controls go under it */}
+              <span className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
+                {name}
                 <span className="block text-sm text-umber">{formatPKR(l.unitPrice)} each</span>
               </span>
               <span className="flex items-center rounded-xl border border-hairline">
                 <button
                   type="button"
-                  aria-label="One less"
+                  aria-label={`One less ${name}`}
                   onClick={() => setQty(i, l.qty - 1)}
                   className="grid h-10 w-10 place-items-center"
                 >
@@ -172,7 +177,7 @@ export default function EditItemsDialog({ order, onClose }: { order: AdminOrder;
                 <span className="w-8 text-center tabular-nums">{l.qty}</span>
                 <button
                   type="button"
-                  aria-label="One more"
+                  aria-label={`One more ${name}`}
                   onClick={() => setQty(i, l.qty + 1)}
                   className="grid h-10 w-10 place-items-center"
                 >
@@ -181,9 +186,9 @@ export default function EditItemsDialog({ order, onClose }: { order: AdminOrder;
               </span>
               <button
                 type="button"
-                aria-label="Remove"
+                aria-label={`Remove ${name}`}
                 onClick={() => setLines(list => list.filter((_, j) => j !== i))}
-                className="grid h-10 w-10 place-items-center text-wine"
+                className="ml-auto grid h-10 w-10 place-items-center rounded-xl text-wine hover:bg-wine/10 sm:ml-0"
               >
                 <X size={16} />
               </button>

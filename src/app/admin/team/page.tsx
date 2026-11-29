@@ -94,7 +94,8 @@ export default function AdminTeamPage() {
         open={editing !== null}
         onClose={() => setEditing(null)}
         label="Team member"
-        className="max-w-lg rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-lg rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         {editing !== null && (
           <MemberForm
