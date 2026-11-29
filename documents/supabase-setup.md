@@ -8,12 +8,16 @@ What switches over:
 - **Storefront.** Products, categories, reviews, settings, couriers and the
   running campaign load from the database. The cache refreshes as soon as the
   dashboard saves a change.
-- **Checkout.** Orders go through `place_order()`, which checks prices, stock,
-  the coupon and the Easypaisa payment details again before saving. Stock goes down when an order is placed
-  and back up when it is cancelled.
-- **Confirmation and tracking.** The browser that placed an order opens it with
-  a private link. Anyone else needs the order number and the phone number used
-  at checkout.
+- **WhatsApp ordering.** There is no checkout. Buy now and the cart open the
+  business WhatsApp number saved in `store_settings` with the order written
+  out. Each click is counted in `whatsapp_inquiries` (no personal details),
+  which is never an order or a sale. The old `place_order()` and payment
+  functions are closed to visitors.
+- **Orders and tracking.** The team enters orders agreed on WhatsApp in the
+  dashboard. Stock goes down when an order is entered and back up when it is
+  cancelled. Customers track them with the order number and their phone number.
+- **Finance (optional).** `finance_entries` holds revenue and expenses the owner
+  types in. It is off until switched on in Settings.
 - **Accounts.** Sign-in works with Google or with email and password. Each
   customer's profile, addresses, orders and wishlist are saved to the database.
 - **Dashboard.** Only people listed in Team can open it. Managers see only the
@@ -109,37 +113,22 @@ straight away without a confirmation email, turn off **Confirm email** under
 1. Run `npm run dev` and open http://localhost:3000. The demo banners are gone.
 2. Sign in with the Google account you set as administrator, then open
    `/admin`. Your name shows at the bottom of the sidebar.
-3. In **Dashboard > Settings > Easypaisa account**, enter the account name and
-   number. Checkout stays closed until this is filled in.
-4. Place an order on the storefront. It appears in **Dashboard > Orders** and
-   **Dashboard > Payments**, and the stock for that size goes down.
+3. In **Dashboard > Settings > WhatsApp ordering**, choose the country code and
+   enter the business number. The order buttons stay disabled until it is saved.
+4. Press **Buy now on WhatsApp** on a product page. WhatsApp opens with the
+   order message, and **Dashboard > Overview** counts one WhatsApp inquiry.
 5. Open **Dashboard > Products**, change a price and save. Reload the product
    page: the new price shows.
 
-## Easypaisa payments
+## WhatsApp ordering
 
-Every order is paid by Easypaisa, in every city. There is no payment gateway:
-customers transfer the money themselves.
+Nothing is paid on the website. The customer sends the order message on
+WhatsApp, and the owner agrees availability, delivery charges and payment in
+the chat. Orders from the retired Easypaisa checkout stay readable in the
+dashboard, and the database no longer holds them back for payment checks.
 
-1. Checkout shows the account name, the number and the exact amount, delivery
-   included.
-2. The customer sends the money, then enters the transaction ID and uploads a
-   screenshot. Screenshots go to the private `payment-proofs` bucket. Only the
-   team can open them.
-3. The order is saved with payment status **Pending Verification**. The
-   database refuses an order without a transaction ID and screenshot, and a
-   transaction ID already used by another order.
-4. The owner checks the payment in **Dashboard > Payments** or on the order,
-   then presses **Approve** (status **Paid**) or **Reject payment** with a
-   reason (status **Payment Rejected**). The customer is emailed either way.
-5. After a rejection the customer opens the Track order page, reads the reason
-   and sends a new transaction ID and screenshot. The owner is emailed.
-
-Payment status is separate from the order status. The database will not move
-an Easypaisa order to Confirmed or later until its payment is **Paid**.
-
-Delivery fees by city are in **Settings > Delivery fees by city**. Quetta starts at
-Rs. 500. Other cities use the standard fee.
+Delivery fees by city (**Settings > Delivery fees by city**) only fill in orders
+the team enters by hand. Customers are told delivery is confirmed on WhatsApp.
 
 ## Notes
 
@@ -224,6 +213,6 @@ enter the same SMTP details.
 npm test
 ```
 
-runs 36 tests: pricing, emails, PDF invoices, and every database rule (checkout,
-Easypaisa payments, coupons, stock, cancellations, access rules) against an in-memory copy of the
+runs the tests: pricing, WhatsApp messages, emails, PDF invoices, and every database rule (WhatsApp
+inquiries, finance records, the closed checkout, coupons, stock, cancellations, access rules) against an in-memory copy of the
 database built from `supabase/migrations`.

@@ -3,8 +3,9 @@
 Online store and back office for Candle Lit Studio, a candle maker in Quetta selling hand-poured candles across
 Pakistan.
 
-Customers browse, check out and pay by Easypaisa. The owner runs the shop from a dashboard: checking payments,
-packing and dispatching orders, managing products, discounts and website text. No technical knowledge is needed.
+Customers browse, fill a cart and order on WhatsApp: nothing is paid on the website, and delivery charges are agreed
+in the chat. The owner runs the shop from a dashboard: products, stock, categories, WhatsApp settings, orders entered
+by hand, optional finance records and website text. No technical knowledge is needed.
 
 ## Features
 
@@ -13,30 +14,29 @@ packing and dispatching orders, managing products, discounts and website text. N
 - Shop with filters, collections, product pages with photos, sizes, colours, reviews and stock.
 - Products can come in several colours. The customer picks one with colour swatches, and the colour follows the
   item through the cart, the order, emails and invoices.
-- Cart and wishlist, saved in the browser. Reminder emails for carts left at checkout.
-- Guest checkout. Delivery fee by city and area: Quetta Rs. 500, other cities the standard fee, free above a set
-  amount.
-- **Easypaisa payment** for every order. Checkout shows the account, the exact amount, then takes the transaction ID
-  and a payment screenshot.
-- Order confirmation page, order tracking by order number and phone, and cancellation requests before dispatch.
-- After a rejected payment, the customer sends new payment details from the tracking page.
+- Cart and wishlist, saved in the browser.
+- **Buy now on WhatsApp** on every product page, and **Continue with WhatsApp** in the cart. Both open the business
+  chat with the order written out (product, size, colour, price, quantity, subtotals, links and totals). The
+  customer checks it and presses send. There is no checkout and no online payment.
+- Order tracking by order number and phone, and cancellation requests before dispatch, for orders the team entered.
 - Accounts with Google or email sign-in: profile, saved addresses, order history and reorder.
 - Reviews with photos, newsletter sign-up, contact form, FAQ, policies, sitemap and SEO tags.
 
 ### Dashboard (`/admin`)
 
-- **Overview** with a "Today" list: payments to check, orders to confirm, parcels to send.
-- **Payments**: check each Easypaisa transfer against the screenshot, then approve or reject it with a reason.
-- **Orders**: one clear next step per order, dispatch with courier and tracking ID, edit items, cancel, invoices and
+- **Overview**: catalogue counts, WhatsApp inquiry clicks (measured automatically, never counted as sales), optional
+  finance figures, and a "Today" list of orders to confirm and parcels to send.
+- **Orders** agreed on WhatsApp and entered by hand: one clear next step per order, dispatch with courier and tracking ID, edit items, cancel, invoices and
   packing slips (PDF or print), internal notes, full history, undo.
-- Manual orders for phone and WhatsApp sales.
 - **Products**: sizes, prices, colours (with ready-made swatches), stock with history, photos, bulk edits and
   spreadsheet import. Every colour of a size shares its stock. **Categories** too.
 - **Discounts**: coupons with limits, and timed sales.
 - **Customers** with notes, VIP and blocked status.
 - **Reviews** moderation, **Messages** (email templates and sent log), **Newsletter** with scheduling.
 - **Website** text editor: hero, about page and policies.
-- **Reports**, **Activity** log, **Team** with per-module access for managers, and **Settings**.
+- **Finance** (optional, off by default): revenue and expenses typed in by the owner, with an estimated profit.
+- **Reports**, **Activity** log, **Team** with per-module access for managers, and **Settings** (store details,
+  WhatsApp ordering, finance switch, couriers).
 
 ## Tech stack
 
@@ -103,26 +103,32 @@ After the first push, run `npx supabase db push --remote` whenever a new file ap
 
 Then, in the dashboard:
 
-1. **Settings > Easypaisa account**: enter the account name and number. Checkout stays closed until this is set.
-2. **Settings > Delivery fees by city**: Quetta starts at Rs. 500. Change it or add other cities here.
+1. **Settings > WhatsApp ordering**: choose the country code and enter the business WhatsApp number. Until a valid
+   number is saved (or while ordering is switched off), the order buttons are disabled and customers are told to
+   get in touch instead.
+2. **Settings > Finance records** (optional): switch on to keep your own revenue and expense records.
 
-## How payments work
+## How ordering works
 
-Every order is paid by Easypaisa, in every city. There is no payment gateway: customers transfer the money
-themselves and the owner checks it.
+There is no checkout, payment gateway or online payment.
 
-1. Checkout shows the Easypaisa account and the exact amount, delivery included.
-2. The customer pays, then enters the transaction ID and uploads a screenshot (stored privately).
-3. The order is saved as **Pending Verification**. The database refuses missing details and transaction IDs used
-   before.
-4. The owner approves (**Paid**) or rejects with a reason (**Payment Rejected**). The customer is emailed.
-5. A rejected customer sends new details from the tracking page. The owner is emailed.
+1. **Buy now** (product page) or **Continue with WhatsApp** (cart) opens `https://wa.me/<number>?text=<message>`
+   in a new tab or the WhatsApp app. Prices in the message come from the catalogue, not from the browser's saved
+   cart. Large carts switch to one line per item so every item still fits.
+2. The customer reviews the message and sends it. The cart stays as it was.
+3. The owner confirms availability, delivery charges and payment in the chat, then enters the order in
+   **Orders > New order**: paste the customer's message to fill in the candles and coupon. Prices come from the
+   catalogue.
+4. A coupon the customer added in the cart travels in the message. Nothing is discounted on the website. The
+   database checks the code when the order is saved (active, dates, minimum, covered candles, total uses,
+   first-order and per-customer rules, matching the customer by any form of their mobile number or email), works
+   out the discount itself and takes one use under a lock. Cancelling the order gives the use back; editing an
+   order works the discount out again and drops the coupon if the order no longer qualifies.
+5. Each click is counted as a **WhatsApp inquiry** (no personal details). An inquiry is never an order or a sale.
+   Sales only appear in **Finance** when the owner records them.
 
-Payment status is kept separate from the order status. An order cannot be confirmed, packed or dispatched until
-its payment is **Paid**. The database enforces this, not only the screens.
-
-Orders placed before Easypaisa may be cash on delivery. The Payments page keeps tracking those until they are
-settled.
+Older orders from the retired Easypaisa checkout stay readable in the dashboard. Old `/checkout` and payment links
+redirect to the cart or the order tracker.
 
 ## Deploying
 
@@ -133,8 +139,7 @@ The site is built for Vercel.
    to the live address.
 3. In Supabase, add `https://<your domain>/auth/callback` to **Authentication > URL Configuration > Redirect URLs**.
 
-`vercel.json` runs the daily job at 11:00 Pakistan time. It sends review requests, cart reminders and scheduled
-newsletters.
+`vercel.json` runs the daily job at 11:00 Pakistan time. It sends review requests and scheduled newsletters.
 
 ## Scripts
 
@@ -150,8 +155,8 @@ newsletters.
 | `npm run db:seed` | Rebuild `supabase/seed.sql` from the demo data |
 | `npm run db:types` | Generate TypeScript types from the linked database |
 
-The tests cover pricing, emails, PDF invoices and every database rule: checkout, Easypaisa payments, coupons,
-stock, colours, cancellations and access. Database tests run the real migrations in an in-memory Postgres, so they need no
+The tests cover pricing, emails, PDF invoices and every database rule: WhatsApp inquiries, finance records,
+the retired checkout staying closed, coupons, stock, colours, cancellations and access. Database tests run the real migrations in an in-memory Postgres, so they need no
 Supabase project.
 
 ## Project structure
@@ -159,13 +164,13 @@ Supabase project.
 ```
 src/
   app/
-    (store)/          Storefront pages: shop, product, cart, checkout, account, tracking
+    (store)/          Storefront pages: shop, product, cart, account, tracking
     admin/            Dashboard pages
     api/cron/         Daily job for emails
     auth/callback/    Sign-in return
   components/
-    store/            Storefront pieces (checkout payment, order details, cart)
-    admin/            Dashboard pieces, grouped by page (order/, payments/, discounts/, website/)
+    store/            Storefront pieces (WhatsApp ordering, order details, cart)
+    admin/            Dashboard pieces, grouped by page (order/, discounts/, website/)
     account/          Customer account pieces
     ui/               Shared form controls
   lib/
@@ -173,7 +178,7 @@ src/
     email/            Mailer, templates, order emails, scheduled jobs
     supabase/         Clients, config, row mappers
     catalog/          Loads the live catalogue for the storefront
-    payments.ts       Easypaisa payment rules
+    whatsapp.ts       WhatsApp number checks, click-to-chat links and order messages
     pricing.ts        Totals, delivery fees, coupons
     invoice.ts        PDF invoices and packing slips
   data/               Demo catalogue and default text

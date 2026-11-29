@@ -1,7 +1,7 @@
 import { products } from './products'
 import { couriers, sampleOrders, store } from './store'
 import { salePrice } from '@/lib/pricing'
-import type { Order, OrderStatus, PaymentStatus } from '@/types'
+import type { Order, OrderStatus } from '@/types'
 
 // Dummy back-office data. Orders are generated from a fixed seed so every
 // visit shows the same shop, dated relative to today. Supabase replaces this.
@@ -52,15 +52,6 @@ export const orderFlow: OrderStatus[] = [
   'Delivered',
 ]
 
-export const paymentFlow: PaymentStatus[] = [
-  'Pending Collection',
-  'Collected by Courier',
-  'Settled to Business',
-  'Reconciliation Required',
-  'Disputed',
-  'Adjusted',
-]
-
 export const LOW_STOCK = 5
 
 const people = [
@@ -96,7 +87,7 @@ const iso = (ms: number) => new Date(ms).toISOString()
 
 const historyFor = (order: Order, cancelReason?: string): OrderEvent[] => {
   const placed = new Date(order.placedAt).getTime()
-  const events: OrderEvent[] = [{ at: order.placedAt, text: 'Order placed on the website' }]
+  const events: OrderEvent[] = [{ at: order.placedAt, text: 'Order agreed on WhatsApp and entered by hand' }]
   if (order.status === 'Cancelled') {
     events.push({ at: iso(placed + 5 * 3_600_000), text: `Order cancelled. ${cancelReason ?? ''}`.trim() })
     return events
@@ -115,10 +106,6 @@ const historyFor = (order: Order, cancelReason?: string): OrderEvent[] => {
     [4.5, 'Marked as delivered'],
   ]
   steps.slice(0, reached).forEach(([days, text]) => events.push({ at: iso(placed + days * DAY), text }))
-  if (order.paymentStatus !== 'Pending Collection')
-    events.push({ at: iso(placed + 4.6 * DAY), text: 'Payment recorded as collected' })
-  if (order.paymentStatus === 'Settled to Business')
-    events.push({ at: iso(placed + 11 * DAY), text: 'Payment settled' })
   return events
 }
 
@@ -167,9 +154,6 @@ export const buildOrders = (now: number): AdminOrder[] => {
     else if (age < 6.5) status = 'Dispatched'
     else status = roll < 0.1 ? 'Cancelled' : 'Delivered'
 
-    // New orders wait for the owner to check the Easypaisa payment
-    const paymentStatus: PaymentStatus = status === 'Pending Confirmation' ? 'Pending Verification' : 'Paid'
-
     const courier = pick(couriers.slice(0, 4))
     const shipped = status === 'Dispatched' || status === 'Delivered'
     const cancelReason = status === 'Cancelled' ? 'Customer did not answer the confirmation calls.' : undefined
@@ -185,9 +169,8 @@ export const buildOrders = (now: number): AdminOrder[] => {
       couponDiscount,
       shipping,
       total: subtotal - couponDiscount + shipping,
-      paymentMethod: 'Easypaisa',
-      paymentStatus,
-      payment: { reference: String(41000000000 + k * 7919), submittedAt: iso(placed) },
+      paymentMethod: 'WhatsApp',
+      paymentStatus: 'Pending Collection',
       shipment: shipped
         ? {
             courier: courier.name,
@@ -240,11 +223,10 @@ export const buildCustomers = (orders: AdminOrder[]): AdminCustomer[] => {
 }
 
 /**
- * Money definitions used everywhere in the dashboard:
+ * Order figures used in the dashboard, from orders the team entered:
  * - Gross order value: every order that is not cancelled.
- * - Delivered sales: delivered orders only.
- * - Received: Easypaisa payments approved, plus older cash orders the courier collected.
- * - To check: Easypaisa payments waiting for the owner to approve them.
+ * - Delivered value: delivered orders only.
+ * None of it is revenue until the owner records it in Finance.
  */
 export const summarise = (orders: AdminOrder[]) => {
   const live = orders.filter(o => o.status !== 'Cancelled')
@@ -255,14 +237,6 @@ export const summarise = (orders: AdminOrder[]) => {
     count: orders.length,
     gross,
     deliveredSales: sum(delivered),
-    received: sum(
-      live.filter(o =>
-        o.paymentMethod === 'Easypaisa'
-          ? o.paymentStatus === 'Paid'
-          : o.status === 'Delivered' && o.paymentStatus !== 'Pending Collection',
-      ),
-    ),
-    toCheck: sum(live.filter(o => o.paymentStatus === 'Pending Verification')),
     average: live.length ? gross / live.length : 0,
     byStatus: [...orderFlow, 'Cancelled' as OrderStatus].map(status => ({
       status,

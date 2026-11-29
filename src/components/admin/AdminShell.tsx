@@ -42,7 +42,6 @@ export type AdminViewer = {
 // Module names match the ones ticked for managers in Team
 const moduleOf: Record<string, string> = {
   '/admin/orders': 'Orders',
-  '/admin/payments': 'Payments',
   '/admin/customers': 'Customers',
   '/admin/products': 'Products',
   '/admin/categories': 'Categories',
@@ -51,6 +50,7 @@ const moduleOf: Record<string, string> = {
   '/admin/newsletter': 'Newsletter',
   '/admin/messages': 'Messages',
   '/admin/reports': 'Reports',
+  '/admin/finance': 'Finance',
   '/admin/settings': 'Settings',
   '/admin/website': 'Settings',
   '/admin/team': 'Team',
@@ -62,7 +62,6 @@ const nav = [
     title: 'Sales',
     items: [
       { href: '/admin/orders', label: 'Orders', icon: ShoppingBag },
-      { href: '/admin/payments', label: 'Payments', icon: Banknote },
       { href: '/admin/customers', label: 'Customers', icon: Users },
     ],
   },
@@ -86,6 +85,7 @@ const nav = [
     title: 'Store',
     items: [
       { href: '/admin/reports', label: 'Reports', icon: BarChart3 },
+      { href: '/admin/finance', label: 'Finance', icon: Banknote, optional: 'finance' as const },
       { href: '/admin/website', label: 'Website', icon: Globe },
       { href: '/admin/team', label: 'Team', icon: UserCog },
       { href: '/admin/activity', label: 'Activity log', icon: History },
@@ -100,7 +100,7 @@ export default function AdminShell({ children, viewer }: { children: ReactNode; 
   const [open, setOpen] = useState(false)
   // The page someone just clicked, shown as current at once while it loads
   const [pending, setPending] = useState<string | null>(null)
-  const { orders, reviews, inbox, loadError, refresh } = useAdmin()
+  const { orders, reviews, inbox, loadError, refresh, settings } = useAdmin()
   // Managers see only the modules ticked for them. Administrators see everything.
   const allowed = (href: string) =>
     !viewer || viewer.role === 'Administrator' || !moduleOf[href] || viewer.modules.includes(moduleOf[href])
@@ -168,7 +168,11 @@ export default function AdminShell({ children, viewer }: { children: ReactNode; 
         className="-mx-1 mt-1 flex flex-1 flex-col overflow-y-auto px-1 [scrollbar-color:rgba(234,223,203,0.18)_transparent] [scrollbar-width:thin]"
       >
         {nav
-          .map(group => ({ ...group, items: group.items.filter(i => allowed(i.href)) }))
+          // Finance shows only once the owner switches it on in Settings
+          .map(group => ({
+            ...group,
+            items: group.items.filter(i => allowed(i.href) && (!('optional' in i) || settings.financeEnabled)),
+          }))
           .filter(group => group.items.length > 0)
           .map((group, g) => (
             <div key={group.title ?? g} className="flex flex-col gap-0.5">

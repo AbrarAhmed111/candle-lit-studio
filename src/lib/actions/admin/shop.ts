@@ -11,6 +11,7 @@ import {
   fromTemplate,
   fromCustomerNote,
   fromShippingRate,
+  fromFinanceEntry,
 } from '@/lib/supabase/mappers'
 import type { ContactMessage, Settings, Shop } from '@/components/admin/AdminData'
 import { type SiteContent } from '@/data/content'
@@ -19,7 +20,7 @@ import { guard, refreshStore } from './shared'
 
 // Everything else in the shop
 
-type ListKey = Exclude<keyof Shop, 'settings' | 'products' | 'activity' | 'content'>
+type ListKey = Exclude<keyof Shop, 'settings' | 'products' | 'activity' | 'content' | 'inquiries'>
 
 const tables: Record<
   ListKey,
@@ -35,6 +36,7 @@ const tables: Record<
   templates: { table: 'message_templates', key: 'id', toRow: fromTemplate },
   subscribers: { table: 'subscribers', key: 'email', toRow: fromSubscriber },
   drafts: { table: 'newsletter_drafts', key: 'id', toRow: fromDraft },
+  finance: { table: 'finance_entries', key: 'id', toRow: fromFinanceEntry },
   inbox: {
     table: 'contact_messages',
     key: 'id',
@@ -113,9 +115,10 @@ export async function adminSaveSettings(settings: Settings): Promise<ActionResul
       review_request_days: settings.reviewRequestDays,
       abandoned_cart_hours: settings.abandonedCartHours,
       invoice_prefix: settings.invoicePrefix,
-      easypaisa_name: settings.easypaisaName.trim(),
-      easypaisa_number: settings.easypaisaNumber.replace(/\s/g, ''),
-      whatsapp_enabled: settings.whatsappEnabled,
+      whatsapp_country_code: settings.whatsappCountryCode,
+      whatsapp_ordering: settings.whatsappOrdering,
+      whatsapp_order_message: settings.whatsappOrderMessage.trim().slice(0, 300),
+      finance_enabled: settings.financeEnabled,
     })
     .eq('id', 1)
   if (error) return fail(friendly(error.message))

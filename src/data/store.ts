@@ -4,19 +4,23 @@ import type { Coupon, Order } from '@/types'
 
 export const store = {
   name: 'Candle Lit Studio',
-  announcement: 'Pay easily with Easypaisa. Delivery across Pakistan, free on orders over Rs. 5,000.',
+  announcement: 'Order on WhatsApp. Delivery across Pakistan, charges confirmed in the chat.',
   email: 'hello@candlelitstudio.pk',
   phone: '+92 300 1234567',
+  /** Business WhatsApp number in international digits (country code first). Set in Settings. */
   whatsapp: '923001234567',
+  /** Country calling code the number belongs to */
+  whatsappCountryCode: '92',
+  /** Buy now and the cart open WhatsApp only while this is on */
+  whatsappOrdering: true,
+  /** Optional first line of the order message. Empty uses the built-in greeting. */
+  whatsappOrderMessage: '',
   address: 'Studio 4, Jinnah Road, Quetta',
   instagram: 'https://instagram.com/candlelitstudio',
   facebook: 'https://facebook.com/candlelitstudio',
   shippingFee: 250,
   freeShippingOver: 5000,
   deliveryEstimate: '2 to 4 working days',
-  /** Account customers outside Quetta pay into. Set in Settings. */
-  easypaisaName: '',
-  easypaisaNumber: '',
 }
 
 // Homepage hero slides. Placeholder photos from Unsplash: replace with the
@@ -148,9 +152,8 @@ export const sampleOrders: Order[] = [
     couponDiscount: 0,
     shipping: 250,
     total: 3503,
-    paymentMethod: 'Easypaisa',
-    paymentStatus: 'Paid',
-    payment: { reference: '41234567890' },
+    paymentMethod: 'WhatsApp',
+    paymentStatus: 'Pending Collection',
     shipment: {
       courier: 'TCS',
       trackingId: '779812345601',
@@ -174,16 +177,15 @@ export const sampleOrders: Order[] = [
     couponDiscount: 0,
     shipping: 0,
     total: 6900,
-    paymentMethod: 'Easypaisa',
-    paymentStatus: 'Pending Verification',
-    payment: { reference: '41234567999' },
+    paymentMethod: 'WhatsApp',
+    paymentStatus: 'Pending Collection',
   },
 ]
 
 export const faqs = [
   {
-    q: 'How do I pay?',
-    a: 'Every order is paid by Easypaisa. Place your order first: the next page shows our Easypaisa account and the exact amount, delivery included. Send it from your Easypaisa app, then enter the transaction ID on that page (a screenshot is optional, or send your receipt on WhatsApp). We verify the payment and confirm your order, usually within a few hours. The link in your order email brings you back to the payment page any time.',
+    q: 'How do I order?',
+    a: 'Choose your candles and press Buy now, or add a few to your cart and press Continue with WhatsApp. WhatsApp opens with your order written out: check it and press send. We reply to confirm availability, the delivery charge and how to pay. Nothing is charged on this website.',
   },
   {
     q: 'How long does delivery take?',
@@ -191,7 +193,7 @@ export const faqs = [
   },
   {
     q: 'How much is delivery?',
-    a: 'Delivery is Rs. 500 within Quetta and Rs. 250 to other cities in Pakistan. It is free on orders over Rs. 5,000. Checkout shows the exact fee for your city.',
+    a: 'It depends on your city and the size of your order. We tell you the exact delivery charge on WhatsApp before your order is confirmed.',
   },
   {
     q: 'How do I track my order?',
@@ -252,8 +254,7 @@ export const policies: Record<
       {
         heading: 'Delivery charges',
         body: [
-          'Delivery is Rs. 500 per order within Quetta and Rs. 250 to every other city in Pakistan.',
-          'Orders over Rs. 5,000 are delivered free.',
+          'Delivery charges depend on your city and order. We confirm the exact charge on WhatsApp before your order is confirmed.',
         ],
       },
       {
@@ -332,14 +333,14 @@ export const policies: Record<
       {
         heading: 'Prices',
         body: [
-          'All prices are in Pakistani Rupees and include applicable taxes. Delivery is shown separately at checkout.',
+          'All prices are in Pakistani Rupees and include applicable taxes. Delivery charges are confirmed separately on WhatsApp.',
         ],
       },
       {
         heading: 'Payment',
         body: [
-          'Every order is paid by Easypaisa before it is sent. At checkout you see our Easypaisa number and the exact amount, delivery included.',
-          'Add the transaction ID and a screenshot when you place your order. We check each payment by hand and confirm your order once it reaches us. If something does not match, we email you and you can send the correct details from your order page.',
+          'Orders are placed on WhatsApp. Nothing is paid on this website.',
+          'When we confirm your order we agree the total, delivery included, and how you will pay.',
         ],
       },
     ],

@@ -16,7 +16,7 @@ const CODE = 'WELCOME10'
 const PHOTO = '1643122966676-29e8597257f7'
 
 // Nobody wants a popup while they are paying or reading their order
-const quietPaths = ['/cart', '/checkout', '/order', '/signin', '/signup']
+const quietPaths = ['/cart', '/signin', '/signup']
 
 const interests = ['Scented candles', 'Gift sets', 'New scents', 'I want it all']
 
@@ -110,7 +110,7 @@ export default function NewsletterPopup() {
           <div className="my-auto" role="status">
             <h2 className="fade-up text-4xl italic lg:text-5xl">You are on the list.</h2>
             <p className="fade-up mt-4 text-umber" style={d(100)}>
-              Use this code at checkout for 10% off your first order, up to Rs. 500.
+              Add this code in your cart (or mention it on WhatsApp) for 10% off your first order, up to Rs. 500.
             </p>
             <button
               type="button"

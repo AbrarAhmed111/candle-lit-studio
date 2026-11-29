@@ -7,6 +7,7 @@ import { done } from '../ui'
 import Modal from '@/components/store/Modal'
 import { formatPKR, salePrice } from '@/lib/pricing'
 import { adminEditOrder } from '@/lib/actions/admin'
+import { couponDiscountNow } from '@/lib/coupons'
 import type { AdminOrder } from '@/data/admin'
 
 type EditLine = { variantId: string; colour?: string; qty: number; unitPrice: number }
@@ -16,7 +17,7 @@ const keyOf = (variantId: string, colour?: string) => (colour ? `${variantId}|${
 
 /** Change the candles, quantities, delivery fee or discount of an order not yet dispatched */
 export default function EditItemsDialog({ order, onClose }: { order: AdminOrder; onClose: () => void }) {
-  const { products, updateOrder, live, refresh } = useAdmin()
+  const { products, coupons, updateOrder, live, refresh, setShop } = useAdmin()
   const options = products.flatMap(p =>
     p.variants.flatMap(v =>
       (p.colours?.length ? p.colours.map(c => c.name) : [undefined]).map(colour => ({
@@ -50,7 +51,28 @@ export default function EditItemsDialog({ order, onClose }: { order: AdminOrder;
   const [saving, setSaving] = useState(false)
 
   const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.qty, 0)
-  const total = subtotal - Math.min(Number(discount) || 0, subtotal) + (Number(shipping) || 0)
+  // A coupon order's discount follows the coupon (the database decides the same way)
+  const coupon = order.couponCode ? coupons.find(c => c.code === order.couponCode) : undefined
+  const fromCoupon = order.couponCode
+    ? couponDiscountNow(
+        coupon,
+        lines
+          .filter(l => l.qty > 0)
+          .map(l => {
+            const o = find(l)
+            return {
+              productId: o?.product.id ?? '',
+              categories: o?.product.categories ?? [],
+              lineTotal: l.unitPrice * l.qty,
+            }
+          }),
+      )
+    : undefined
+  const couponDropped = order.couponCode !== undefined && fromCoupon === null
+  const freeByCoupon = !couponDropped && coupon?.type === 'free_shipping'
+  const discountUsed = order.couponCode ? (fromCoupon ?? 0) : Math.min(Number(discount) || 0, subtotal)
+  const shippingUsed = freeByCoupon ? 0 : Number(shipping) || 0
+  const total = subtotal - discountUsed + shippingUsed
   const whole = (v: string) => /^[0-9]+$/.test(v.trim())
 
   const add = () => {
@@ -101,12 +123,18 @@ export default function EditItemsDialog({ order, onClose }: { order: AdminOrder;
             }
           }),
           subtotal,
-          couponDiscount: Math.min(Number(discount), subtotal),
-          shipping: Number(shipping),
+          couponCode: couponDropped ? undefined : order.couponCode,
+          couponDiscount: discountUsed,
+          shipping: shippingUsed,
           total,
         },
-        `Order edited${note.trim() ? `: ${note.trim()}` : ''}`,
+        `Order edited${note.trim() ? `: ${note.trim()}` : ''}${couponDropped ? `. Coupon ${order.couponCode} removed: the order no longer qualifies` : ''}`,
       )
+      // Demo mode: the coupon's use goes back when it comes off
+      if (couponDropped)
+        setShop('coupons', list =>
+          list.map(c => (c.code === order.couponCode ? { ...c, used: Math.max(0, c.used - 1) } : c)),
+        )
     }
     done(`${order.number} edited`)
     onClose()
@@ -195,10 +223,18 @@ export default function EditItemsDialog({ order, onClose }: { order: AdminOrder;
           Discount (Rs.)
           <input
             inputMode="numeric"
-            value={discount}
+            value={order.couponCode ? String(discountUsed) : discount}
+            disabled={!!order.couponCode}
             onChange={e => setDiscount(e.target.value)}
             className="field mt-1.5"
           />
+          {order.couponCode && (
+            <span className={`mt-1 block text-sm font-normal ${couponDropped ? 'text-wine' : 'text-umber'}`}>
+              {couponDropped
+                ? `${order.couponCode} no longer applies and will come off. Its use is given back.`
+                : `Set by coupon ${order.couponCode}.`}
+            </span>
+          )}
         </label>
         <label className="field-label mb-0">
           Why <span className="font-normal text-umber">(optional)</span>

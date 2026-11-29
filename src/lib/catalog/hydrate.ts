@@ -1,7 +1,7 @@
 import { categories, products, reviews } from '@/data/products'
 import { campaign, coupons, couriers, shippingRates, store } from '@/data/store'
 import { applyContent, type SiteContent } from '@/data/content'
-import type { Category, Coupon, Product, Review } from '@/types'
+import type { Category, Product, Review } from '@/types'
 
 /**
  * Everything the storefront shows that the owner edits in the dashboard.
@@ -17,6 +17,9 @@ export type CatalogSnapshot = {
     email: string
     phone: string
     whatsapp: string
+    whatsappCountryCode: string
+    whatsappOrdering: boolean
+    whatsappOrderMessage: string
     address: string
     announcement: string
     instagram: string
@@ -24,8 +27,6 @@ export type CatalogSnapshot = {
     shippingFee: number
     freeShippingOver: number
     deliveryEstimate: string
-    easypaisaName: string
-    easypaisaNumber: string
   }
   couriers: { name: string; trackingUrl: string }[]
   campaign: { name: string; description: string; endsAt: string } | null
@@ -52,11 +53,6 @@ export function hydrateCatalog(snapshot: CatalogSnapshot) {
   Object.assign(store, snapshot.settings)
   if (snapshot.campaign) Object.assign(campaign, snapshot.campaign)
   else Object.assign(campaign, { name: '', description: '', endsAt: '' })
-  // Coupon codes are private: each one joins the list once checkout has validated it
+  // Coupon codes are private and never reach the browser
   replace(coupons, [])
-}
-
-/** Adds a coupon the server has just validated, so cart totals can use it */
-export function registerCoupon(coupon: Coupon) {
-  replace(coupons, [...coupons.filter(c => c.code !== coupon.code), coupon])
 }

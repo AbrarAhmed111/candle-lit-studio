@@ -22,7 +22,7 @@ export default function TrackOrder() {
     setOrder(null)
     const mobile = normalisePkMobile(phone)
     if (!number.trim()) return setError('Enter your order number. It looks like CND-1024.')
-    if (!mobile) return setError('Enter the mobile number you used at checkout, like 0300 1234567.')
+    if (!mobile) return setError('Enter the mobile number on your order, like 0300 1234567.')
     let found: Order | null
     if (isSupabaseConfigured) {
       setBusy(true)

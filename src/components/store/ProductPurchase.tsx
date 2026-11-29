@@ -1,13 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Heart, Minus, Plus, Share2 } from 'lucide-react'
 import ShareDialog from './ShareDialog'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 import { formatPKR, salePrice } from '@/lib/pricing'
 import { store } from '@/data/store'
+import { orderingNumber, productMessage, productUrl } from '@/lib/whatsapp'
+import { recordInquiry } from '@/lib/inquiries'
+import { DeliveryNote, WhatsAppOrderButton, WhatsAppUnavailable } from './WhatsAppOrder'
 import { useAppDispatch, useAppSelector } from '@/store/store'
 import { addItem, setDrawer } from '@/store/cart/CartSlice'
 import { toggleWishlist } from '@/store/wishlist/WishlistSlice'
@@ -15,7 +17,6 @@ import type { Product } from '@/types'
 
 export default function ProductPurchase({ product }: { product: Product }) {
   const dispatch = useAppDispatch()
-  const router = useRouter()
   const saved = useAppSelector(s => s.wishlist.ids.includes(product.id))
   const [variantId, setVariantId] = useState((product.variants.find(v => v.stock > 0) ?? product.variants[0]).id)
   const [qty, setQty] = useState(1)
@@ -33,6 +34,10 @@ export default function ProductPurchase({ product }: { product: Product }) {
   const available = Math.max(0, variant.stock - inCart)
   const price = salePrice(product, variant)
   const soldOut = variant.stock === 0
+  // The configured business number, or null while ordering is off
+  const whatsapp = orderingNumber()
+  // Buy now asks about the quantity chosen here, whatever is already in the cart
+  const buyQty = Math.min(qty, variant.stock)
 
   // Phones: once the buy buttons scroll away, a slim bar keeps them in reach
   const buttonsRef = useRef<HTMLDivElement>(null)
@@ -191,14 +196,25 @@ export default function ProductPurchase({ product }: { product: Product }) {
           {soldOut ? 'Sold out' : 'Add to cart'}
         </button>
       </div>
-      <button
-        type="button"
+      <WhatsAppOrderButton
+        number={whatsapp}
         disabled={soldOut}
-        onClick={() => add() && router.push('/checkout')}
-        className="btn-primary mt-3 w-full"
+        className="mt-3 w-full"
+        message={() =>
+          productMessage({
+            name: product.name,
+            size: variant.label,
+            colour,
+            qty: buyQty,
+            unitPrice: price,
+            url: productUrl(product.slug),
+          })
+        }
+        onOpen={() => recordInquiry({ source: 'product', productIds: [product.id], items: buyQty })}
       >
-        Buy now
-      </button>
+        Buy now on WhatsApp
+      </WhatsAppOrderButton>
+      {whatsapp ? <DeliveryNote className="mt-2 text-center" /> : <WhatsAppUnavailable className="mt-2" />}
 
       <div className="mt-5 flex gap-6 text-sm">
         <button
@@ -247,11 +263,8 @@ export default function ProductPurchase({ product }: { product: Product }) {
       )}
 
       <ul className="mt-6 space-y-2 border-t border-hairline pt-6 text-[0.95rem] text-umber">
-        <li>Pay by Easypaisa. Delivery anywhere in Pakistan.</li>
-        <li>
-          Delivery {formatPKR(store.shippingFee)}, free over {formatPKR(store.freeShippingOver)}. Arrives in{' '}
-          {store.deliveryEstimate}.
-        </li>
+        <li>Order on WhatsApp. We confirm availability and delivery charges in the chat.</li>
+        <li>Delivery anywhere in Pakistan, usually in {store.deliveryEstimate}.</li>
         <li>Damaged in transit? We replace it.</li>
       </ul>
     </div>

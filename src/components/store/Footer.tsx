@@ -4,7 +4,6 @@ import { topCategories } from '@/data/products'
 import { builtBy, store } from '@/data/store'
 import NewsletterForm from './NewsletterForm'
 import Logo from '@/components/Logo'
-import EasypaisaLogo from './EasypaisaLogo'
 
 export default function Footer() {
   return (
@@ -17,8 +16,8 @@ export default function Footer() {
           <p className="mt-4 max-w-xs text-[0.95rem] text-wax/75">
             Hand-poured in Quetta. Slow to make, slow to burn, hard to forget.
           </p>
-          <p className="mt-5 flex items-center gap-3 text-sm text-wax/75">
-            We accept <EasypaisaLogo height={20} chip />
+          <p className="mt-5 flex items-center gap-2 text-sm text-wax/75">
+            <FaWhatsapp size={16} aria-hidden /> Order on WhatsApp. Delivery charges confirmed in the chat.
           </p>
           <div className="mt-6 max-w-sm">
             <p className="mb-2 text-sm text-ivory">New scents and offers, before anyone else</p>

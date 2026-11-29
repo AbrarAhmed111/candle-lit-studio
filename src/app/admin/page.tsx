@@ -60,7 +60,7 @@ const bounds = (range: Range, custom: { from: string; to: string }): [number, nu
 }
 
 export default function AdminOverview() {
-  const { orders, customers, products, settings } = useAdmin()
+  const { orders, customers, products, categories, settings, inquiries, finance } = useAdmin()
   const [range, setRange] = useState<Range>('Last 30 days')
   const [custom, setCustom] = useState(() => ({
     from: dayInput(Date.now() - 13 * DAY),
@@ -111,7 +111,33 @@ export default function AdminOverview() {
       }),
     )
 
+    // WhatsApp clicks: inquiries the customer started, never orders or sales
+    const asked = inquiries.filter(i => {
+      const t = new Date(i.at).getTime()
+      return t >= from && t < to
+    })
+    const askedAbout = new Map<string, number>()
+    asked.forEach(i => i.productIds.forEach(id => askedAbout.set(id, (askedAbout.get(id) ?? 0) + 1)))
+
+    // Finance figures the owner typed in, by entry date
+    const fromDay = dayInput(from)
+    const toDay = dayInput(to - 1)
+    const recorded = finance.filter(e => e.date >= fromDay && e.date <= toDay)
+    const revenue = recorded.filter(e => e.kind === 'Revenue').reduce((t, e) => t + e.amount, 0)
+    const expenses = recorded.filter(e => e.kind === 'Expense').reduce((t, e) => t + e.amount, 0)
+
     return {
+      inquiries: {
+        total: asked.length,
+        product: asked.filter(i => i.source === 'product').length,
+        cart: asked.filter(i => i.source === 'cart').length,
+        items: asked.reduce((n, i) => n + i.items, 0),
+        top: [...askedAbout.entries()]
+          .map(([id, count]) => ({ id, name: products.find(p => p.id === id)?.name ?? 'Removed product', count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 5),
+      },
+      money: { revenue, expenses, profit: revenue - expenses },
       totals: summarise(inRange),
       points: [...buckets.values()],
       top: [...sold.values()].sort((a, b) => b.qty - a.qty).slice(0, 5),
@@ -120,7 +146,7 @@ export default function AdminOverview() {
         return t >= from && t < to
       }).length,
     }
-  }, [orders, customers, range, custom])
+  }, [orders, customers, range, custom, inquiries, finance, products])
 
   const lowStock = products
     .flatMap(p => p.variants.map(v => ({ id: v.id, name: p.name, label: v.label, stock: v.stock })))
@@ -139,6 +165,9 @@ export default function AdminOverview() {
   }
 
   const { totals } = view
+  const whatsappReady = settings.whatsappOrdering && /^[1-9]\d{7,14}$/.test(settings.whatsapp)
+  const activeProducts = products.filter(p => p.active).length
+  const liveCategories = categories.filter(c => !c.archived).length
   // What needs the owner today does not depend on the date filter
   const waiting = orders.filter(o => o.status === 'Pending Confirmation')
   const toPack = orders.filter(o => ['Confirmed', 'Processing', 'Packed'].includes(o.status))
@@ -180,22 +209,29 @@ export default function AdminOverview() {
       <GettingStarted />
       <TodayList />
 
-      {/* To do: always current */}
-      <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {!whatsappReady && (
+        <p role="alert" className="mt-8 rounded-2xl bg-wine/5 p-4 text-wine">
+          {settings.whatsappOrdering
+            ? 'Customers cannot order yet: add your WhatsApp number in Settings.'
+            : 'WhatsApp ordering is switched off, so the order buttons on the website are disabled.'}{' '}
+          <Link href="/admin/settings#whatsapp-h" className="link">
+            Open WhatsApp settings
+          </Link>
+        </p>
+      )}
+
+      {/* Catalogue: always current */}
+      <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi href="/admin/products" label="Products" value={String(products.length)} hint="In the catalogue" />
         <Kpi
-          strong
-          href="/admin/orders?status=Pending+Confirmation"
-          label="Need confirmation"
-          value={String(waiting.length)}
-          hint={waiting.length ? 'Call or WhatsApp these customers' : 'Nothing waiting'}
+          href="/admin/products"
+          label="Active products"
+          value={String(activeProducts)}
+          hint="Shown on the website"
         />
+        <Kpi href="/admin/categories" label="Categories" value={String(liveCategories)} hint="Not archived" />
         <Kpi
-          href="/admin/orders?status=To+dispatch"
-          label="To prepare and dispatch"
-          value={String(toPack.length)}
-          hint="Confirmed, processing or packed"
-        />
-        <Kpi
+          strong={lowStock.length > 0}
           href="/admin/products?stock=low"
           label="Low or out of stock"
           value={String(lowStock.length)}
@@ -203,19 +239,57 @@ export default function AdminOverview() {
         />
       </div>
 
-      <h2 className="mt-10 font-sans text-sm font-semibold tracking-normal text-umber">{range}</h2>
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Kpi label="Orders" value={String(totals.count)} hint={`${view.newCustomers} new customers`} />
-        <Kpi label="Value of orders" value={formatPKR(totals.gross)} hint="All orders except cancelled" />
-        <Kpi label="Average order" value={formatPKR(totals.average)} />
-        <Kpi label="Delivered sales" value={formatPKR(totals.deliveredSales)} hint="Delivered orders only" />
-        <Kpi label="Payments received" value={formatPKR(totals.received)} hint="Easypaisa approved, plus older cash" />
+      <h2 className="mt-10 font-sans text-sm font-semibold tracking-normal text-umber">
+        Website activity, {range.toLowerCase()} <span className="font-normal">(measured automatically)</span>
+      </h2>
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="WhatsApp inquiries" value={String(view.inquiries.total)} hint="Clicks to WhatsApp, not orders" />
+        <Kpi label="From Buy now" value={String(view.inquiries.product)} hint="On product pages" />
+        <Kpi label="From the cart" value={String(view.inquiries.cart)} hint="Continue with WhatsApp" />
+        <Kpi label="Items asked about" value={String(view.inquiries.items)} hint="Quantities in those messages" />
+      </div>
+      <p className="mt-2 text-sm text-umber">
+        An inquiry means a customer opened WhatsApp with an order message. It does not show whether they sent it or
+        bought anything.
+      </p>
+
+      {settings.financeEnabled && (
+        <>
+          <h2 className="mt-10 font-sans text-sm font-semibold tracking-normal text-umber">
+            Finance, {range.toLowerCase()} <span className="font-normal">(recorded by you)</span>
+          </h2>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Kpi href="/admin/finance" label="Revenue recorded" value={formatPKR(view.money.revenue)} />
+            <Kpi href="/admin/finance" label="Expenses recorded" value={formatPKR(view.money.expenses)} />
+            <Kpi
+              href="/admin/finance"
+              label={view.money.profit < 0 ? 'Estimated loss' : 'Estimated profit'}
+              value={formatPKR(Math.abs(view.money.profit))}
+              hint="Revenue minus expenses"
+            />
+          </div>
+        </>
+      )}
+
+      <h2 className="mt-10 font-sans text-sm font-semibold tracking-normal text-umber">
+        Orders you entered, {range.toLowerCase()}
+      </h2>
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi
-          label="Payments to check"
-          value={formatPKR(totals.toCheck)}
-          hint="Easypaisa payments waiting for you"
-          href="/admin/payments"
+          strong={waiting.length > 0}
+          href="/admin/orders?status=Pending+Confirmation"
+          label="Need confirmation"
+          value={String(waiting.length)}
+          hint="Any date"
         />
+        <Kpi
+          href="/admin/orders?status=To+dispatch"
+          label="To prepare and dispatch"
+          value={String(toPack.length)}
+          hint="Any date"
+        />
+        <Kpi label="Orders" value={String(totals.count)} hint={`${view.newCustomers} new customers`} />
+        <Kpi label="Value of orders" value={formatPKR(totals.gross)} hint="Except cancelled. Not revenue." />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1.7fr_1fr]">
@@ -224,7 +298,8 @@ export default function AdminOverview() {
             Order value
           </h2>
           <p className="mb-4 mt-1 text-sm text-umber">
-            Value of orders placed, cancelled orders left out. Not all of it is collected yet.
+            Value of the orders you entered, cancelled orders left out. It is not revenue unless you record it in
+            Finance.
           </p>
           {totals.count === 0 ? (
             <Empty title="No orders in this period" text="Pick a wider date range to see order value." />
@@ -293,10 +368,32 @@ export default function AdminOverview() {
         </section>
 
         <div className="space-y-6">
+          <section className={`${card} p-5 sm:p-6`} aria-labelledby="asked-h">
+            <h2 id="asked-h" className="text-2xl">
+              Most asked about
+            </h2>
+            <p className="mt-1 text-sm text-umber">Products in WhatsApp inquiries, {range.toLowerCase()}.</p>
+            {view.inquiries.top.length === 0 ? (
+              <p className="mt-3 text-umber">No WhatsApp inquiries in this period.</p>
+            ) : (
+              <ol className="mt-4 space-y-3">
+                {view.inquiries.top.map(t => (
+                  <li key={t.id} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate">{t.name}</span>
+                    <span className="shrink-0 text-sm tabular-nums text-umber">
+                      {t.count} {t.count === 1 ? 'inquiry' : 'inquiries'}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
           <section className={`${card} p-5 sm:p-6`} aria-labelledby="top-h">
             <h2 id="top-h" className="text-2xl">
               Top sellers
             </h2>
+            <p className="mt-1 text-sm text-umber">From the orders you entered.</p>
             {view.top.length === 0 ? (
               <p className="mt-3 text-umber">No sales in this period.</p>
             ) : (

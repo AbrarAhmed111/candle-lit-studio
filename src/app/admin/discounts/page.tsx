@@ -52,11 +52,14 @@ export default function AdminDiscountsPage() {
 
   return (
     <>
-      <PageHeader title="Discounts" text="Coupon codes customers type at checkout, and sales that run on a schedule." />
+      <PageHeader
+        title="Discounts"
+        text="Coupon codes customers mention when they order on WhatsApp, and sales that run on a schedule."
+      />
       <HowItWorks id="discounts">
         <p>
-          <strong>Coupons</strong> are codes customers type at checkout, like WELCOME10. You can limit a coupon to first
-          orders, to certain candles, or to a number of uses.
+          <strong>Coupons</strong> are codes customers mention when they order on WhatsApp, like WELCOME10. Apply them
+          when you agree the total. You can limit a coupon to first orders, to certain candles, or to a number of uses.
         </p>
         <p>
           <strong>Sales</strong> lower prices on their own between two dates, for a few categories or the whole store. A

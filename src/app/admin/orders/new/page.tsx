@@ -8,12 +8,13 @@ import toast from 'react-hot-toast'
 import { useAdmin } from '@/components/admin/AdminData'
 import { card, done, Loading } from '@/components/admin/ui'
 import { cities } from '@/data/store'
-import { cleanReference } from '@/lib/payments'
 import { formatPKR, normalisePkMobile, salePrice } from '@/lib/pricing'
+import { checkOrderCoupon, cleanCode } from '@/lib/coupons'
+import { matchParsedItems, parseOrderMessage } from '@/lib/whatsapp'
 
 type Line = { key: number; variantId: string; qty: string }
 
-/** Enter an order taken by phone, WhatsApp or Instagram. */
+/** Enter an order agreed with a customer on WhatsApp (or by phone). */
 export default function NewOrderPage() {
   const router = useRouter()
   const { orders, products, coupons, settings, addOrder, shippingRates } = useAdmin()
@@ -28,8 +29,11 @@ export default function NewOrderPage() {
   })
   const [lines, setLines] = useState<Line[]>([{ key: 1, variantId: '', qty: '1' }])
   const [code, setCode] = useState('')
-  // Phone orders are paid by Easypaisa before they are entered
-  const [reference, setReference] = useState('')
+  // The delivery charge agreed in the chat. Empty uses the fee from Settings.
+  const [delivery, setDelivery] = useState('')
+  const [pasted, setPasted] = useState('')
+  const [pasteNote, setPasteNote] = useState('')
+  const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   if (!orders) return <Loading />
@@ -56,33 +60,34 @@ export default function NewOrderPage() {
     .filter(l => l.option && Number.isInteger(l.count) && l.count > 0)
   const subtotal = picked.reduce((sum, l) => sum + l.option!.price * l.count, 0)
 
-  const today = new Date().toISOString().slice(0, 10)
-  const coupon = coupons.find(c => c.code === code)
-  const couponProblem = !coupon
-    ? ''
-    : !coupon.active
-      ? `${coupon.code} is switched off.`
-      : coupon.expiresAt && coupon.expiresAt < today
-        ? `${coupon.code} has expired.`
-        : coupon.minCart && subtotal < coupon.minCart
-          ? `${coupon.code} needs a cart of ${formatPKR(coupon.minCart)} or more.`
-          : ''
-  const usable = coupon && !couponProblem ? coupon : undefined
-  const couponDiscount = !usable
-    ? 0
-    : usable.type === 'percent'
-      ? Math.min(usable.maxDiscount ?? Infinity, Math.round((subtotal * usable.value) / 100))
-      : usable.type === 'fixed'
-        ? Math.min(subtotal, usable.value)
-        : 0
+  // Same rules the database applies when the order is saved
+  const phoneTyped = normalisePkMobile(customer.phone) ?? customer.phone
+  const check = code
+    ? checkOrderCoupon(code, coupons, {
+        lines: picked.map(l => ({
+          productId: l.option!.product.id,
+          categories: l.option!.product.categories,
+          lineTotal: l.option!.price * l.count,
+        })),
+        phone: phoneTyped,
+        email: customer.email,
+        history: orders,
+      })
+    : null
+  const couponProblem = check && !check.ok ? check.message : ''
+  const usable = check?.ok ? check : undefined
+  const couponDiscount = usable?.discount ?? 0
   // City delivery rules from Settings (Quetta has its own fee), else the standard fee
   const city = customer.city.toLowerCase()
   const area = customer.area.trim().toLowerCase()
   const rates = shippingRates.filter(r => r.active && r.city.toLowerCase() === city)
   const rule = rates.find(r => r.area && r.area.toLowerCase() === area) ?? rates.find(r => !r.area)
   const freeOver = rule?.freeOver ?? settings.freeShippingOver
-  const freeDelivery = usable?.type === 'free_shipping' || (freeOver > 0 && subtotal - couponDiscount >= freeOver)
-  const shipping = picked.length === 0 || freeDelivery ? 0 : (rule?.fee ?? settings.shippingFee)
+  const freeDelivery = usable?.freeShipping || (freeOver > 0 && subtotal - couponDiscount >= freeOver)
+  const suggested = picked.length === 0 || freeDelivery ? 0 : (rule?.fee ?? settings.shippingFee)
+  const agreed = delivery.trim() === '' ? null : Number(delivery)
+  // A free-delivery coupon always wins over a typed charge
+  const shipping = usable?.freeShipping ? 0 : (agreed ?? suggested)
   const total = subtotal - couponDiscount + shipping
 
   const bind = (key: keyof typeof customer) => ({
@@ -101,8 +106,42 @@ export default function NewOrderPage() {
     setErrors(er => ({ ...er, lines: '' }))
   }
 
-  const submit = (e: FormEvent) => {
+  /** Fills the candles (and the coupon) from the message the customer sent */
+  const fillFromMessage = () => {
+    const parsed = parseOrderMessage(pasted)
+    if (!parsed.items.length) {
+      setPasteNote('No candles found. Paste the whole message the customer sent from the website.')
+      return
+    }
+    const { matched, missing } = matchParsedItems(
+      parsed.items,
+      products.filter(p => p.active),
+    )
+    if (matched.length) {
+      setLines(
+        matched.map((m, i) => ({
+          key: Date.now() + i,
+          variantId: m.colour ? `${m.variantId}|${m.colour}` : m.variantId,
+          qty: String(m.qty),
+        })),
+      )
+    }
+    if (parsed.coupon) setCode(parsed.coupon)
+    setErrors(er => ({ ...er, lines: '', coupon: '' }))
+    setPasteNote(
+      [
+        `${matched.length} of ${parsed.items.length} ${parsed.items.length === 1 ? 'candle' : 'candles'} filled in`,
+        parsed.coupon && `coupon ${parsed.coupon} entered, check it below`,
+        missing.length && `not found: ${missing.join(', ')}. Add ${missing.length === 1 ? 'it' : 'them'} by hand`,
+      ]
+        .filter(Boolean)
+        .join('; ') + '.',
+    )
+  }
+
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (saving) return
     const found: Record<string, string> = {}
     const phone = normalisePkMobile(customer.phone)
     if (customer.name.trim().length < 3) found.name = 'Enter the customer’s full name.'
@@ -123,6 +162,8 @@ export default function NewOrderPage() {
         found.lines = `Only ${short.option!.variant.stock} of ${short.option!.text} in stock. Lower the quantity.`
     }
     if (couponProblem) found.coupon = couponProblem
+    if (agreed !== null && (!Number.isInteger(agreed) || agreed < 0 || agreed > 100000))
+      found.delivery = 'Enter the delivery charge in whole rupees, or leave it empty.'
 
     setErrors(found)
     if (Object.keys(found).length > 0) {
@@ -133,7 +174,8 @@ export default function NewOrderPage() {
     const taken = orders.map(o => Number(o.number.replace('CND-', ''))).filter(Number.isFinite)
     const number = `CND-${Math.max(1031, ...taken) + 1}`
     const now = new Date().toISOString()
-    addOrder({
+    setSaving(true)
+    const result = await addOrder({
       number,
       placedAt: now,
       // The owner has already spoken to the customer
@@ -157,17 +199,25 @@ export default function NewOrderPage() {
         unitPrice: l.option!.price,
         originalPrice: l.option!.variant.price,
       })),
+      // The database prices the order and works the coupon out again; these are for display
       subtotal,
       couponCode: usable?.code,
       couponDiscount,
       shipping,
       total,
-      paymentMethod: 'Easypaisa',
-      paymentStatus: 'Paid',
-      payment: { reference: cleanReference(reference) || undefined, verifiedAt: now },
+      // Payment is agreed with the customer on WhatsApp, not taken online
+      paymentMethod: 'WhatsApp',
+      paymentStatus: 'Pending Collection',
       history: [{ at: now, text: 'Order entered by hand in the dashboard, already confirmed with the customer' }],
       notes: [],
     })
+    setSaving(false)
+    if (!result.ok) {
+      // For example the coupon was used up or the customer had ordered before
+      setErrors(er => ({ ...er, form: result.error }))
+      toast.error(result.error)
+      return
+    }
     done(`${number} created for ${customer.name.trim()}`)
     router.push(`/admin/orders/${number}`)
   }
@@ -183,10 +233,47 @@ export default function NewOrderPage() {
         <ArrowLeft size={16} /> All orders
       </Link>
       <h1 className="mt-2 text-4xl lg:text-5xl">New order</h1>
-      <p className="mt-2 text-umber">For orders taken by phone, WhatsApp or Instagram. It starts as confirmed.</p>
+      <p className="mt-2 text-umber">
+        For orders agreed with a customer on WhatsApp or by phone. It starts as confirmed.
+      </p>
 
       <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">
+          <section className={section} aria-labelledby="paste-h">
+            <h2 id="paste-h" className="text-2xl">
+              Paste the WhatsApp message <span className="font-sans text-base font-normal text-umber">(optional)</span>
+            </h2>
+            <p className="mt-1 text-sm text-umber">
+              Copy the order message the customer sent from the website and paste it here. The candles, sizes, colours,
+              quantities and any coupon are filled in for you. Prices always come from your catalogue.
+            </p>
+            <textarea
+              aria-label="WhatsApp message"
+              value={pasted}
+              onChange={e => {
+                setPasted(e.target.value)
+                setPasteNote('')
+              }}
+              rows={4}
+              className="field mt-3 min-h-28"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={fillFromMessage}
+                disabled={!pasted.trim()}
+                className="btn-outline min-h-11 px-5 text-sm"
+              >
+                Fill in from message
+              </button>
+              {pasteNote && (
+                <p role="status" className="text-sm text-umber">
+                  {pasteNote}
+                </p>
+              )}
+            </div>
+          </section>
+
           <section className={section} aria-labelledby="items-h">
             <div className="flex items-center justify-between gap-3">
               <h2 id="items-h" className="text-2xl">
@@ -291,37 +378,54 @@ export default function NewOrderPage() {
             Summary
           </h2>
           <label htmlFor="o-coupon" className="field-label mt-5">
-            Coupon, optional
+            Coupon the customer mentioned, optional
           </label>
-          <select
+          <input
             id="o-coupon"
             value={code}
             onChange={e => {
-              setCode(e.target.value)
-              setErrors(er => ({ ...er, coupon: '' }))
+              setCode(cleanCode(e.target.value))
+              setErrors(er => ({ ...er, coupon: '', form: '' }))
             }}
-            className="field"
-          >
-            <option value="">No coupon</option>
-            {coupons.map(c => (
-              <option key={c.code} value={c.code}>
-                {c.code}, {c.description}
-              </option>
-            ))}
-          </select>
-          {couponProblem && <p className="field-error">{couponProblem}</p>}
-
-          <label htmlFor="reference" className="field-label mt-5">
-            Easypaisa transaction ID <span className="font-normal text-umber">(optional)</span>
-          </label>
-          <input
-            id="reference"
-            value={reference}
-            onChange={e => setReference(e.target.value)}
-            placeholder="From the payment you received"
+            placeholder="WELCOME10"
+            autoComplete="off"
+            aria-invalid={!!couponProblem}
+            aria-describedby="o-coupon-note"
             className="field"
           />
-          <p className="mt-1.5 text-sm text-umber">Enter the order once the payment has reached your account.</p>
+          <p id="o-coupon-note" className={couponProblem ? 'field-error' : 'mt-1.5 text-sm text-umber'}>
+            {couponProblem ||
+              (usable
+                ? usable.freeShipping
+                  ? `${usable.code} gives free delivery.`
+                  : `${usable.code} takes ${formatPKR(usable.discount)} off.`
+                : 'Checked against its limits, dates and this customer’s past orders. Enter the phone number first.')}
+          </p>
+
+          <label htmlFor="o-delivery" className="field-label mt-5">
+            Delivery charge agreed (Rs.)
+          </label>
+          <input
+            id="o-delivery"
+            inputMode="numeric"
+            value={usable?.freeShipping ? '0' : delivery}
+            disabled={usable?.freeShipping}
+            placeholder={String(suggested)}
+            onChange={e => {
+              setDelivery(e.target.value.replace(/[^\d]/g, ''))
+              setErrors(er => ({ ...er, delivery: '' }))
+            }}
+            aria-invalid={!!errors.delivery}
+            className="field"
+          />
+          <p className={errors.delivery ? 'field-error' : 'mt-1.5 text-sm text-umber'}>
+            {errors.delivery || 'Leave empty to use the fee from Settings for this city.'}
+          </p>
+
+          <p className="mt-5 text-sm text-umber">
+            Enter the order once you have agreed it with the customer on WhatsApp. It is not added to Finance on its
+            own.
+          </p>
 
           <dl className="mt-6 space-y-2">
             <Row label="Subtotal" value={formatPKR(subtotal)} />
@@ -331,12 +435,17 @@ export default function NewOrderPage() {
               value={picked.length === 0 ? 'Add a candle' : shipping === 0 ? 'Free' : formatPKR(shipping)}
             />
             <div className="flex items-baseline justify-between border-t border-espresso pt-3">
-              <dt className="font-medium">Total, paid by Easypaisa</dt>
+              <dt className="font-medium">Total agreed</dt>
               <dd className="font-display text-3xl">{formatPKR(total)}</dd>
             </div>
           </dl>
-          <button type="submit" className="btn-primary mt-6 w-full">
-            Create order
+          {errors.form && (
+            <p role="alert" className="field-error mt-4">
+              {errors.form}
+            </p>
+          )}
+          <button type="submit" disabled={saving} className="btn-primary mt-6 w-full">
+            {saving ? 'Saving…' : 'Create order'}
           </button>
         </section>
       </div>

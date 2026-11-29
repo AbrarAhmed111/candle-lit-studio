@@ -86,7 +86,14 @@ export async function buildInvoicePdf(order: AdminOrder, settings: Settings, kin
     ...(kind === 'invoice' && order.invoiceNumber
       ? ([['Invoice', `${settings.invoicePrefix}${order.invoiceNumber}`]] as [string, string][])
       : []),
-    ['Payment', order.paymentMethod === 'Easypaisa' ? 'Easypaisa' : 'Cash on delivery'],
+    [
+      'Payment',
+      order.paymentMethod === 'WhatsApp'
+        ? 'Agreed on WhatsApp'
+        : order.paymentMethod === 'Easypaisa'
+          ? 'Easypaisa'
+          : 'Cash on delivery',
+    ],
   ]
   const factsTop = y
   for (const [label, value] of facts) {
@@ -157,7 +164,11 @@ export async function buildInvoicePdf(order: AdminOrder, settings: Settings, kin
         : []),
       ['Delivery', order.shipping ? money(order.shipping) : 'Free'],
       [
-        order.paymentMethod === 'Easypaisa' ? 'Total, paid by Easypaisa' : 'Amount to pay on delivery',
+        order.paymentMethod === 'WhatsApp'
+          ? 'Total'
+          : order.paymentMethod === 'Easypaisa'
+            ? 'Total, paid by Easypaisa'
+            : 'Amount to pay on delivery',
         money(order.total),
         true,
       ],
@@ -173,9 +184,11 @@ export async function buildInvoicePdf(order: AdminOrder, settings: Settings, kin
     text(`Items in this parcel: ${order.lines.reduce((n, l) => n + l.qty, 0)}`, margin, 11, bold)
     y -= 18
     text(
-      order.paymentMethod === 'Easypaisa'
-        ? `Paid by Easypaisa (${money(order.total)}). Collect nothing at the door.`
-        : `Collect ${money(order.total)} in cash on delivery.`,
+      order.paymentMethod === 'WhatsApp'
+        ? `Order total ${money(order.total)}. Payment as agreed on WhatsApp.`
+        : order.paymentMethod === 'Easypaisa'
+          ? `Paid by Easypaisa (${money(order.total)}). Collect nothing at the door.`
+          : `Collect ${money(order.total)} in cash on delivery.`,
       margin,
       11,
     )

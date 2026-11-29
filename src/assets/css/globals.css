@@ -73,6 +73,15 @@
     @apply bg-caramel;
   }
 
+  /* Ordering on WhatsApp: the same green as the floating chat button */
+  .btn-whatsapp {
+    @apply btn bg-[#1F8A4C] text-white;
+  }
+
+  .btn-whatsapp::before {
+    @apply bg-[#166A3A];
+  }
+
   .btn-light {
     @apply btn bg-ivory text-espresso;
   }

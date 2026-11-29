@@ -3,11 +3,9 @@
 import { Provider } from 'react-redux'
 import { ReactNode, useEffect } from 'react'
 import store from './store'
-import { hydrateCart, setCoupon } from './cart/CartSlice'
+import { hydrateCart } from './cart/CartSlice'
 import { hydrateWishlist } from './wishlist/WishlistSlice'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
-import { registerCoupon } from '@/lib/catalog/hydrate'
-import { computeTotals } from '@/lib/pricing'
 
 type ProvidersProps = {
   children: ReactNode
@@ -25,30 +23,10 @@ const read = (key: string) => {
   }
 }
 
-/** Live mode: checks a saved coupon again and joins the wishlist to the account */
+/** Live mode: joins the wishlist to the account */
 async function syncWithAccount() {
-  const [{ validateCoupon }, { setWishlisted, syncWishlist }] = await Promise.all([
-    import('@/lib/actions/store'),
-    import('@/lib/actions/account'),
-  ])
-
-  const { cart, wishlist } = store.getState()
-  if (cart.couponCode) {
-    const totals = computeTotals(cart.items)
-    const result = await validateCoupon(
-      cart.couponCode,
-      totals.subtotal,
-      totals.lines.map(l => ({ variantId: l.variant.id, qty: l.qty })),
-    )
-    if (result.ok) {
-      registerCoupon(result.data)
-      // Re-select it so totals recompute with the coupon now known
-      store.dispatch(setCoupon(null))
-      store.dispatch(setCoupon(result.data.code))
-    } else {
-      store.dispatch(setCoupon(null))
-    }
-  }
+  const { setWishlisted, syncWishlist } = await import('@/lib/actions/account')
+  const { wishlist } = store.getState()
 
   const synced = await syncWishlist(wishlist.ids)
   if (!synced.ok || synced.data === null) return

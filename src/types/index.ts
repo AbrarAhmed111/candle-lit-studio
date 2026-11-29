@@ -168,7 +168,8 @@ export type Order = {
   couponDiscount: number
   shipping: number
   total: number
-  paymentMethod: 'Cash on Delivery' | 'Easypaisa'
+  /** WhatsApp: agreed with the customer in the chat. The others are older online-checkout orders. */
+  paymentMethod: 'WhatsApp' | 'Cash on Delivery' | 'Easypaisa'
   paymentStatus: PaymentStatus
   /** What the customer sent for an Easypaisa payment */
   payment?: {

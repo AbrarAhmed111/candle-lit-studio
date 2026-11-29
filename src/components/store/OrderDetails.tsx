@@ -3,9 +3,6 @@
 import { Copy, ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 import CancelRequest from './CancelRequest'
-import PaymentStatus from './PaymentStatus'
-import EasypaisaLogo from './EasypaisaLogo'
-import { paymentStatusText } from '@/lib/payments'
 import clsx from 'clsx'
 import { formatDate, formatPKR } from '@/lib/pricing'
 import type { Order, OrderStatus } from '@/types'
@@ -13,7 +10,7 @@ import type { Order, OrderStatus } from '@/types'
 const steps: OrderStatus[] = ['Pending Confirmation', 'Confirmed', 'Processing', 'Packed', 'Dispatched', 'Delivered']
 
 const statusNote: Record<OrderStatus, string> = {
-  'Pending Confirmation': 'We confirm your order once your Easypaisa payment is verified.',
+  'Pending Confirmation': 'We will confirm your order with you on WhatsApp.',
   Confirmed: 'Your order is confirmed and waiting to be prepared.',
   Processing: 'We are preparing your candles.',
   Packed: 'Your order is packed and waiting for the courier.',
@@ -25,7 +22,7 @@ const statusNote: Record<OrderStatus, string> = {
   Cancelled: 'This order was cancelled.',
 }
 
-export default function OrderDetails({ order, onPaymentSent }: { order: Order; onPaymentSent?: () => void }) {
+export default function OrderDetails({ order }: { order: Order }) {
   const current = steps.indexOf(order.status)
 
   const copyTracking = async () => {
@@ -66,7 +63,6 @@ export default function OrderDetails({ order, onPaymentSent }: { order: Order; o
           )}
         </div>
 
-        <PaymentStatus order={order} onSubmitted={onPaymentSent} />
         <CancelRequest order={order} />
 
         {order.shipment && (
@@ -144,22 +140,9 @@ export default function OrderDetails({ order, onPaymentSent }: { order: Order; o
       <aside className="space-y-8 lg:border-l lg:border-hairline lg:pl-10">
         <div>
           <h3 className="font-sans text-sm font-semibold tracking-normal">Payment</h3>
-          {order.paymentMethod === 'Easypaisa' ? (
-            <p className="mt-2 flex items-center gap-2">
-              <EasypaisaLogo height={20} decorative />
-              <span className="sr-only">Easypaisa</span>
-            </p>
-          ) : (
-            <p className="mt-2">{order.paymentMethod}</p>
-          )}
-          <p className="mt-1 text-umber">
-            {order.paymentMethod === 'Easypaisa'
-              ? `${formatPKR(order.total)}. ${paymentStatusText[order.paymentStatus] ?? order.paymentStatus}.`
-              : order.paymentStatus === 'Pending Collection'
-                ? `${formatPKR(order.total)} to pay in cash on delivery`
-                : `${formatPKR(order.total)} paid to the courier`}
+          <p className="mt-2 text-umber">
+            {formatPKR(order.total)}. Payment and delivery are arranged with you on WhatsApp.
           </p>
-          {order.payment?.reference && <p className="text-sm text-umber">Transaction ID {order.payment.reference}</p>}
         </div>
         <div>
           <h3 className="font-sans text-sm font-semibold tracking-normal">Delivering to</h3>

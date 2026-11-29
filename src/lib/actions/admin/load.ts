@@ -3,6 +3,8 @@
 import {
   toCampaign,
   toCustomerNote,
+  toFinanceEntry,
+  toInquiry,
   toShippingRate,
   toCategory,
   toCoupon,
@@ -47,6 +49,8 @@ export async function loadAdminData(): Promise<ActionResult<AdminSnapshot>> {
     rates,
     notes,
     content,
+    finance,
+    inquiries,
   ] = await Promise.all([
     db.rpc('admin_orders'),
     db.from('products').select('*, variants(*)').order('created_at', { ascending: false }),
@@ -65,6 +69,15 @@ export async function loadAdminData(): Promise<ActionResult<AdminSnapshot>> {
     db.from('shipping_rates').select('*').order('city'),
     db.from('customer_notes').select('*'),
     db.from('site_content').select('key, value'),
+    // Only rows the viewer may see: Finance needs its module, and is empty before the migration
+    db.from('finance_entries').select('*').order('entry_date', { ascending: false }).limit(2000),
+    // WhatsApp clicks from the last year, for the Overview
+    db
+      .from('whatsapp_inquiries')
+      .select('at, source, product_ids, item_count')
+      .gte('at', new Date(Date.now() - 366 * 86_400_000).toISOString())
+      .order('at', { ascending: false })
+      .limit(20000),
   ])
 
   // A manager without access to a module gets an empty list there, not an error
@@ -87,6 +100,8 @@ export async function loadAdminData(): Promise<ActionResult<AdminSnapshot>> {
       activity: rows(activity).map((a: any) => ({ at: a.at, text: a.text })),
       shippingRates: rows(rates).map(toShippingRate),
       customerNotes: rows(notes).map(toCustomerNote),
+      finance: rows(finance).map(toFinanceEntry),
+      inquiries: rows(inquiries).map(toInquiry),
       // Saved content over the starting text, so new keys always have a value
       content: { ...currentContent(), ...Object.fromEntries(rows(content).map((c: any) => [c.key, c.value])) },
       inbox: rows(inbox).map((m: any): ContactMessage => ({

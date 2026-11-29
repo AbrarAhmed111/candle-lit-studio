@@ -143,9 +143,11 @@ function Document() {
 
         {slip ? (
           <p className="mt-6 text-lg font-semibold">
-            {order.paymentMethod === 'Easypaisa'
-              ? `Paid by Easypaisa: ${formatPKR(order.total)}. Collect nothing.`
-              : `Cash to collect on delivery: ${formatPKR(order.total)}`}
+            {order.paymentMethod === 'WhatsApp'
+              ? `Order total ${formatPKR(order.total)}. Payment as agreed on WhatsApp.`
+              : order.paymentMethod === 'Easypaisa'
+                ? `Paid by Easypaisa: ${formatPKR(order.total)}. Collect nothing.`
+                : `Cash to collect on delivery: ${formatPKR(order.total)}`}
           </p>
         ) : (
           <dl className="ml-auto mt-6 max-w-xs space-y-1.5">
@@ -164,7 +166,13 @@ function Document() {
               <dd className="tabular-nums">{order.shipping === 0 ? 'Free' : formatPKR(order.shipping)}</dd>
             </div>
             <div className="flex justify-between border-t border-black pt-2 text-lg font-semibold">
-              <dt>{order.paymentMethod === 'Easypaisa' ? 'Total, paid by Easypaisa' : 'Cash to collect'}</dt>
+              <dt>
+                {order.paymentMethod === 'WhatsApp'
+                  ? 'Total'
+                  : order.paymentMethod === 'Easypaisa'
+                    ? 'Total, paid by Easypaisa'
+                    : 'Cash to collect'}
+              </dt>
               <dd className="tabular-nums">{formatPKR(order.total)}</dd>
             </div>
           </dl>

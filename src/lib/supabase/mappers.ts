@@ -5,12 +5,14 @@ import type {
   AdminReview,
   Campaign,
   CustomerNote,
+  FinanceEntry,
   MessageTemplate,
   NewsletterDraft,
   Settings,
   ShippingRate,
   Subscriber,
   TeamMember,
+  WhatsAppInquiry,
 } from '@/components/admin/AdminData'
 import type { Category, Product, Review, Variant } from '@/types'
 
@@ -219,9 +221,34 @@ export const toSettings = (s: Row, couriers: Row[]): Settings => ({
   reviewRequestDays: s.review_request_days ?? 3,
   abandonedCartHours: s.abandoned_cart_hours ?? 24,
   invoicePrefix: s.invoice_prefix ?? 'INV-',
-  easypaisaName: s.easypaisa_name ?? '',
-  easypaisaNumber: s.easypaisa_number ?? '',
-  whatsappEnabled: s.whatsapp_enabled ?? false,
+  whatsappCountryCode: s.whatsapp_country_code ?? '92',
+  whatsappOrdering: s.whatsapp_ordering ?? true,
+  whatsappOrderMessage: s.whatsapp_order_message ?? '',
+  financeEnabled: s.finance_enabled ?? false,
+})
+
+export const toFinanceEntry = (r: Row): FinanceEntry => ({
+  id: r.id,
+  date: r.entry_date,
+  kind: r.kind,
+  category: r.category,
+  amount: r.amount,
+  note: r.note ?? '',
+})
+export const fromFinanceEntry = (e: FinanceEntry) => ({
+  id: e.id,
+  entry_date: e.date,
+  kind: e.kind,
+  category: e.category,
+  amount: Math.round(e.amount),
+  note: e.note.trim(),
+})
+
+export const toInquiry = (r: Row): WhatsAppInquiry => ({
+  at: r.at,
+  source: r.source,
+  productIds: r.product_ids ?? [],
+  items: r.item_count,
 })
 
 export const toShippingRate = (r: Row): ShippingRate => ({
