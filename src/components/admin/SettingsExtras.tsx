@@ -217,11 +217,6 @@ export function StoreRules() {
           'Ask for a review after (days)',
           'For the optional review reminder. The delivered email already asks for a review.',
         )}
-        {field(
-          'abandonedCartHours',
-          'Cart reminder after (hours)',
-          'Customers who leave checkout get one reminder email.',
-        )}
         {field('invoicePrefix', 'Invoice number starts with', 'For example INV- gives INV-1001.')}
         {error && <p className="field-error sm:col-span-2">{error}</p>}
         <button type="submit" disabled={!changed} className="btn-primary sm:col-span-2">

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
-import type { OrderStatus, PaymentStatus } from '@/types'
+import type { OrderStatus } from '@/types'
 
 export const card = 'rounded-2xl border border-hairline bg-linen'
 export const input =
@@ -104,18 +104,6 @@ const statusTone: Record<OrderStatus, string> = {
   Cancelled: 'bg-wine/10 text-wine',
 }
 
-const paymentTone: Record<PaymentStatus, string> = {
-  'Pending Collection': 'bg-wax text-umber',
-  'Collected by Courier': 'bg-ember/25 text-toffee',
-  'Settled to Business': 'bg-sage/15 text-sage',
-  'Reconciliation Required': 'bg-ember/25 text-toffee',
-  Disputed: 'bg-wine/15 text-wine',
-  Adjusted: 'bg-wax text-espresso',
-  'Pending Verification': 'bg-ember/25 text-toffee',
-  Paid: 'bg-sage/15 text-sage',
-  'Payment Rejected': 'bg-wine/15 text-wine',
-}
-
 const badge = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-sm font-medium'
 
 export function StatusBadge({ status }: { status: OrderStatus }) {
@@ -125,10 +113,6 @@ export function StatusBadge({ status }: { status: OrderStatus }) {
       {status === 'Pending Confirmation' ? 'Needs confirmation' : status}
     </span>
   )
-}
-
-export function PaymentBadge({ status }: { status: PaymentStatus }) {
-  return <span className={clsx(badge, paymentTone[status])}>{status}</span>
 }
 
 export function Kpi({

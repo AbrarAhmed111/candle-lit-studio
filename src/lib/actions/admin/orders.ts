@@ -2,7 +2,7 @@
 
 import type { AdminOrder } from '@/data/admin'
 import { fail, friendly, ok, type ActionResult } from '../result'
-import { notifyOrderStatus, notifyPaymentReviewed, resendOrderEmail } from '@/lib/email/notify'
+import { notifyOrderStatus, notifyStockAfterOrder, resendOrderEmail } from '@/lib/email/notify'
 import { guard, refreshStore } from './shared'
 
 // Orders
@@ -65,31 +65,6 @@ export async function adminUpdateOrder(
   // The customer hears about each step (the owner switches steps on and off in Messages)
   if (patch.status) await notifyOrderStatus(number, patch.status)
   return ok(null)
-}
-
-/** Approves or rejects an Easypaisa payment. The customer gets an email either way. */
-export async function adminReviewPayment(number: string, approve: boolean, reason = ''): Promise<ActionResult> {
-  const g = await guard()
-  if ('error' in g) return fail(g.error!)
-  const { error } = await g.supabase.rpc('admin_review_payment', {
-    order_number: number,
-    approve,
-    reason: reason.trim(),
-  })
-  if (error) return fail(friendly(error.message))
-  await notifyPaymentReviewed(number, approve, reason.trim())
-  return ok(null)
-}
-
-/** A short-lived link to the payment screenshot (the files are private) */
-export async function adminPaymentProof(path: string): Promise<ActionResult<string>> {
-  const g = await guard()
-  if ('error' in g) return fail(g.error!)
-  if (!/^checkout\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/.test(path))
-    return fail('There is no screenshot for this order.')
-  const { data, error } = await g.supabase.storage.from('payment-proofs').createSignedUrl(path, 60 * 10)
-  if (error || !data) return fail('The screenshot could not be opened. Try again.')
-  return ok(data.signedUrl)
 }
 
 /** Replaces the candles in an order. The database moves the stock and recomputes totals. */
@@ -160,6 +135,6 @@ export async function adminCreateOrder(order: AdminOrder): Promise<ActionResult<
   const { data, error } = await g.supabase.rpc('admin_create_order', { payload: order })
   if (error) return fail(friendly(error.message))
   refreshStore()
-  await notifyOrderStatus(data as string, order.status)
+  await Promise.all([notifyOrderStatus(data as string, order.status), notifyStockAfterOrder(data as string)])
   return ok(data as string)
 }

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowUpRight, Banknote, Flame, Leaf } from 'lucide-react'
+import { ArrowUpRight, Flame, Leaf, MessageCircle } from 'lucide-react'
 import ProductPhoto from '@/components/store/ProductPhoto'
 import Countdown from '@/components/store/Countdown'
 import HeroSlider from '@/components/store/HeroSlider'
@@ -10,7 +10,7 @@ import Reveal from '@/components/store/Reveal'
 import Stars from '@/components/store/Stars'
 import { getProduct, products, testimonials, topCategories } from '@/data/products'
 import CategoryPicture, { categoryTint } from '@/components/store/CategoryPicture'
-import { campaign, store } from '@/data/store'
+import { campaign } from '@/data/store'
 import { formatDate, formatPKR, salePrice } from '@/lib/pricing'
 import { loadCatalog } from '@/lib/catalog/server'
 
@@ -211,9 +211,9 @@ export default async function Home() {
               ],
               [Flame, 'Forty at a time', 'Small batches only. Every candle is checked before it is boxed.'],
               [
-                Banknote,
-                'Pay at your door',
-                `Pay easily with Easypaisa. Delivery across Pakistan, free over ${formatPKR(store.freeShippingOver)}.`,
+                MessageCircle,
+                'Order on WhatsApp',
+                'Order on WhatsApp. Delivery across Pakistan, charges confirmed in the chat.',
               ],
             ] as const
           ).map(([Icon, title, text], i) => (
@@ -242,7 +242,7 @@ export default async function Home() {
         <Reveal delay={150}>
           <h2 className="text-4xl lg:text-6xl">The gift that actually gets used</h2>
           <p className="mt-5 max-w-md text-lg text-umber">
-            {trio.description} Add a note at checkout and we will write it by hand.
+            {trio.description} Tell us your note on WhatsApp and we will write it by hand.
           </p>
           <p className="mt-5 text-lg">
             <span className="font-medium">{formatPKR(salePrice(trio, trio.variants[0]))}</span>{' '}

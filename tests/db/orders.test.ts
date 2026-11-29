@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { BUYER, OWNER, createDb, easypaisa, orderPayload } from './setup'
+import { BUYER, OWNER, createDb, orderPayload } from './setup'
 
 let t: Awaited<ReturnType<typeof createDb>>
 
@@ -179,112 +179,259 @@ describe('colours', () => {
   })
 })
 
-describe('Easypaisa payments', () => {
-  const statusOf = async (n: string) =>
-    (
-      await t.q<{ status: string; payment_status: string; payment_method: string }>(
-        `select status, payment_status, payment_method from orders where number = $1`,
-        [n],
-      )
-    )[0]
+describe('WhatsApp ordering', () => {
+  const PERMISSION = /permission denied/
 
-  it('takes every order as Easypaisa waiting for a check, in any city', async () => {
-    for (const city of ['Quetta', 'Lahore']) {
-      const order = await place({}, { city, phone: city === 'Quetta' ? '03000000021' : '03000000022' })
-      expect(await statusOf(order.number)).toMatchObject({
-        payment_method: 'Easypaisa',
-        payment_status: 'Pending Verification',
-        status: 'Pending Confirmation',
-      })
+  it('closes checkout and online payment to visitors and customers', async () => {
+    for (const role of ['anon', 'authenticated'] as const) {
+      const who = role === 'anon' ? null : BUYER
+      await expect(t.asRole(role, who, `select place_order($1::jsonb)`, [orderPayload()])).rejects.toThrow(PERMISSION)
+      await expect(
+        t.asRole(role, who, `select submit_payment('CND-1', '03001234567', null, 'TID99990001', null)`),
+      ).rejects.toThrow(PERMISSION)
+      await expect(
+        t.asRole(role, who, `select save_cart(gen_random_uuid(), 'a@example.com', null, null, '[]'::jsonb, 0)`),
+      ).rejects.toThrow(PERMISSION)
     }
   })
 
-  it('needs a transaction ID and a screenshot', async () => {
-    const noId = orderPayload({ payment: { ...easypaisa(), reference: '' } }, { phone: '03000000023' })
-    expect(await fails(`select place_order($1::jsonb)`, [noId])).toMatch(/transaction ID/)
-    const noShot = orderPayload({ payment: { reference: 'TID99999991', proof: '' } }, { phone: '03000000023' })
-    expect(await fails(`select place_order($1::jsonb)`, [noShot])).toMatch(/screenshot/)
-    const fakeShot = orderPayload(
-      { payment: { reference: 'TID99999992', proof: 'checkout/99999999-0000-0000-0000-000000000000.jpg' } },
-      { phone: '03000000023' },
+  it('starts with WhatsApp ordering on and finance records off', async () => {
+    const [s] = await t.q<{ whatsapp_ordering: boolean; finance_enabled: boolean; whatsapp_country_code: string }>(
+      `select whatsapp_ordering, finance_enabled, whatsapp_country_code from store_settings where id = 1`,
     )
-    expect(await fails(`select place_order($1::jsonb)`, [fakeShot])).toMatch(/screenshot/)
+    expect(s).toEqual({ whatsapp_ordering: true, finance_enabled: false, whatsapp_country_code: '92' })
+    const settings = await t.asRole<{ whatsapp: string }>('anon', null, `select whatsapp from store_settings`)
+    expect(settings[0].whatsapp).toMatch(/^92\d{10}$/)
   })
 
-  it('refuses a transaction ID that already paid for another order', async () => {
-    const payment = easypaisa()
-    await place({ payment }, { phone: '03000000024' })
-    const again = orderPayload(
-      { payment: { ...easypaisa(), reference: payment.reference.toLowerCase() } },
-      {
-        phone: '03000000025',
-      },
+  it('counts an inquiry from a visitor without any personal details, and only staff read them', async () => {
+    await t.asRole('anon', null, `select log_whatsapp_inquiry('cart', array['p01', 'p02', 'not-a-product'], 3)`)
+    const [row] = await t.q<{ source: string; product_ids: string[]; item_count: number }>(
+      `select source, product_ids, item_count from whatsapp_inquiries order by id desc limit 1`,
     )
-    expect(await fails(`select place_order($1::jsonb)`, [again])).toMatch(/already used/)
+    expect(row.source).toBe('cart')
+    expect([...row.product_ids].sort()).toEqual(['p01', 'p02'])
+    expect(row.item_count).toBe(3)
+    await expect(t.asRole('anon', null, `select log_whatsapp_inquiry('checkout', '{}', 1)`)).rejects.toThrow(/INVALID/)
+    const visitor = await t.asRole<{ n: number }>('anon', null, `select count(*)::int n from whatsapp_inquiries`)
+    expect(visitor[0].n).toBe(0)
+    const owner = await t.asRole<{ n: number }>(
+      'authenticated',
+      OWNER,
+      `select count(*)::int n from whatsapp_inquiries`,
+    )
+    expect(owner[0].n).toBeGreaterThan(0)
   })
 
-  it('keeps an unpaid order from moving forward until the owner approves', async () => {
-    const order = await place({}, { phone: '03000000026' })
-    expect(await fails(`update orders set status = 'Confirmed' where number = $1`, [order.number])).toMatch(
-      /PAYMENT_UNVERIFIED/,
+  it('never turns an inquiry into an order or a finance record', async () => {
+    const before = await t.q<{ orders: number; finance: number }>(
+      `select (select count(*)::int from orders) orders, (select count(*)::int from finance_entries) finance`,
     )
-    await expect(
-      t.asRole('authenticated', BUYER, `select admin_review_payment($1, true)`, [order.number]),
-    ).rejects.toThrow(/FORBIDDEN/)
-    await t.asRole('authenticated', OWNER, `select admin_review_payment($1, true)`, [order.number])
-    expect((await statusOf(order.number)).payment_status).toBe('Paid')
-    await t.q(`update orders set status = 'Confirmed' where number = $1`, [order.number])
-    expect((await statusOf(order.number)).status).toBe('Confirmed')
+    await t.asRole('anon', null, `select log_whatsapp_inquiry('product', array['p01'], 2)`)
+    const after = await t.q<{ orders: number; finance: number }>(
+      `select (select count(*)::int from orders) orders, (select count(*)::int from finance_entries) finance`,
+    )
+    expect(after).toEqual(before)
   })
 
-  it('lets the customer send new details after a rejection', async () => {
-    const order = await place({}, { phone: '03000000027' })
+  it('keeps finance records to the team, entered by hand', async () => {
     await t.asRole(
       'authenticated',
       OWNER,
-      `select admin_review_payment($1, false, 'Amount received was Rs. 500 short')`,
-      [order.number],
+      `insert into finance_entries (entry_date, kind, category, amount, note) values
+        (current_date, 'Revenue', 'Sales', 3900, '3 candles'), (current_date, 'Expense', 'Packaging', 600, '')`,
     )
-    const rejected = (
-      await t.q<{ payment_status: string; payment_rejection_reason: string }>(
-        `select payment_status, payment_rejection_reason from orders where number = $1`,
-        [order.number],
-      )
-    )[0]
-    expect(rejected).toMatchObject({
-      payment_status: 'Payment Rejected',
-      payment_rejection_reason: 'Amount received was Rs. 500 short',
-    })
-    const fresh = easypaisa()
+    const rows = await t.asRole<{ n: number }>('authenticated', OWNER, `select count(*)::int n from finance_entries`)
+    expect(rows[0].n).toBe(2)
+    for (const [role, who] of [
+      ['anon', null],
+      ['authenticated', BUYER],
+    ] as const) {
+      const seen = await t.asRole<{ n: number }>(role, who, `select count(*)::int n from finance_entries`)
+      expect(seen[0].n).toBe(0)
+      await expect(
+        t.asRole(role, who, `insert into finance_entries (kind, category, amount) values ('Revenue', 'Sales', 1)`),
+      ).rejects.toThrow()
+    }
+    // A category must belong to its type, and amounts are positive
     expect(
-      await fails(`select resubmit_payment($1, '03009999999', null, $2, $3)`, [
-        order.number,
-        fresh.reference,
-        fresh.proof,
-      ]),
-    ).toMatch(/INVALID/)
-    await t.asRole('anon', null, `select resubmit_payment($1, '03000000027', null, $2, $3)`, [
-      order.number,
-      fresh.reference,
-      fresh.proof,
-    ])
-    expect((await statusOf(order.number)).payment_status).toBe('Pending Verification')
+      await fails(`insert into finance_entries (kind, category, amount) values ('Revenue', 'Packaging', 100)`),
+    ).toMatch(/category/)
     expect(
-      await fails(`select resubmit_payment($1, '03000000027', null, $2, $3)`, [
-        order.number,
-        'TID12345678',
-        fresh.proof,
-      ]),
-    ).toMatch(/not waiting/)
+      await fails(`insert into finance_entries (kind, category, amount) values ('Expense', 'Courier', 0)`),
+    ).toMatch(/amount/)
   })
 
-  it('keeps payment screenshots private', async () => {
-    const shots = await t.asRole<{ n: number }>(
-      'anon',
-      null,
-      `select count(*)::int n from storage.objects where bucket_id = 'payment-proofs'`,
+  it('enters hand-made orders as agreed on WhatsApp, and lets older unpaid orders move on', async () => {
+    const [{ n }] = await t.asRole<{ n: string }>('authenticated', OWNER, `select admin_create_order($1::jsonb) n`, [
+      JSON.stringify({
+        status: 'Confirmed',
+        customer: { name: 'Sara', phone: '03000000090', city: 'Lahore', area: 'DHA', address: 'House 1' },
+        lines: [
+          {
+            productId: 'p01',
+            variantId: 'p01-220',
+            name: 'Desi Gulab',
+            variant: '220 g',
+            qty: 1,
+            unitPrice: 1850,
+            originalPrice: 1850,
+          },
+        ],
+        subtotal: 1850,
+        shipping: 0,
+        total: 1850,
+      }),
+    ])
+    const [order] = await t.q<{ payment_method: string }>(`select payment_method from orders where number = $1`, [n])
+    expect(order.payment_method).toBe('WhatsApp')
+    // An Easypaisa order from the old checkout no longer waits for a verified payment
+    const old = await place({}, { phone: '03000000091' })
+    await t.q(`update orders set status = 'Confirmed' where number = $1`, [old.number])
+    const [moved] = await t.q<{ status: string }>(`select status from orders where number = $1`, [old.number])
+    expect(moved.status).toBe('Confirmed')
+  })
+})
+
+describe('coupons on orders entered from WhatsApp', () => {
+  beforeAll(() => t.q(`update variants set stock = stock + 100 where id = 'p01-220'`))
+
+  const create = (phone: string, extra: Record<string, unknown> = {}, qty = 1, email?: string) =>
+    t
+      .asRole<{ n: string }>('authenticated', OWNER, `select admin_create_order($1::jsonb) n`, [
+        JSON.stringify({
+          status: 'Confirmed',
+          customer: { name: 'Coupon Tester', phone, email, city: 'Lahore', area: 'DHA', address: 'House 9' },
+          lines: [{ productId: 'p01', variantId: 'p01-220', qty, unitPrice: 1, originalPrice: 1 }],
+          shipping: 250,
+          ...extra,
+        }),
+      ])
+      .then(r => r[0].n)
+  const order = async (n: string) =>
+    (
+      await t.q<{
+        subtotal: number
+        coupon_code: string | null
+        coupon_discount: number
+        shipping: number
+        total: number
+      }>(`select subtotal, coupon_code, coupon_discount, shipping, total from orders where number = $1`, [n])
+    )[0]
+  const used = async (code: string) =>
+    (await t.q<{ used: number }>(`select used from coupons where code = $1`, [code]))[0].used
+  const price = async () =>
+    (
+      await t.q<{ p: number }>(
+        `select sale_price(va.price, effective_discount(p)) p from variants va join products p on p.id = va.product_id where va.id = 'p01-220'`,
+      )
+    )[0].p
+
+  it('prices hand-entered orders from the catalogue, not from the dashboard', async () => {
+    const n = await create('03000000100')
+    const o = await order(n)
+    expect(o.subtotal).toBe(await price())
+    expect(o.total).toBe(o.subtotal + 250)
+  })
+
+  it('works out the discount itself and ignores the one sent with the order', async () => {
+    const before = await used('WELCOME10')
+    const n = await create('03000000101', { couponCode: 'welcome10', couponDiscount: 99999 }, 2)
+    const o = await order(n)
+    expect(o.coupon_code).toBe('WELCOME10')
+    expect(o.coupon_discount).toBe(Math.min(500, Math.round(o.subtotal * 0.1)))
+    expect(o.total).toBe(o.subtotal - o.coupon_discount + o.shipping)
+    expect(await used('WELCOME10')).toBe(before + 1)
+  })
+
+  it('stops the same customer using a first-order or one-per-customer code again, however the number is written', async () => {
+    for (const phone of ['+92 300 0000101', '923000000101', '0300-0000101']) {
+      await expect(create(phone, { couponCode: 'WELCOME10' })).rejects.toThrow(/first order|already used/)
+    }
+    // Matched by email too
+    await create('03000000102', {}, 1, 'same@example.com')
+    await expect(create('03000000103', { couponCode: 'WELCOME10' }, 1, 'Same@Example.com')).rejects.toThrow(
+      /first order/,
     )
-    expect(shots[0].n).toBe(0)
+  })
+
+  it('refuses unknown, switched off and expired codes, and saves nothing when it does', async () => {
+    const orders = async () => (await t.q<{ n: number }>(`select count(*)::int n from orders`))[0].n
+    const before = await orders()
+    const eid = await used('EID20')
+    await expect(create('03000000110', { couponCode: 'EID20' })).rejects.toThrow(/expired/)
+    await expect(create('03000000111', { couponCode: 'NOPE' })).rejects.toThrow(/does not exist/)
+    await t.q(
+      `insert into coupons (code, type, value, description, active) values ('OFFCODE', 'fixed', 300, 'off', false)`,
+    )
+    await expect(create('03000000112', { couponCode: 'OFFCODE' })).rejects.toThrow(/switched off/)
+    expect(await orders()).toBe(before)
+    expect(await used('EID20')).toBe(eid)
+  })
+
+  it('never gives more uses than the limit', async () => {
+    await t.q(
+      `insert into coupons (code, type, value, description, max_uses, used) values ('LASTONE', 'fixed', 200, 'last', 5, 4)`,
+    )
+    await create('03000000120', { couponCode: 'LASTONE' })
+    await expect(create('03000000121', { couponCode: 'LASTONE' })).rejects.toThrow(/fully used/)
+    expect(await used('LASTONE')).toBe(5)
+  })
+
+  it('checks the minimum and only discounts the candles a coupon covers', async () => {
+    await expect(create('03000000130', { couponCode: 'FREESHIPPING' }, 1)).rejects.toThrow(/Rs\. 3,000/)
+    const n = await create('03000000131', { couponCode: 'FREESHIPPING' }, 2)
+    expect((await order(n)).shipping).toBe(0)
+    await t.q(
+      `insert into coupons (code, type, value, description, product_ids) values ('OTHERONLY', 'percent', 50, 'other', array['p02'])`,
+    )
+    await expect(create('03000000132', { couponCode: 'OTHERONLY' })).rejects.toThrow(/does not cover/)
+  })
+
+  it('gives a use back when the order is cancelled, and takes it again if that is undone', async () => {
+    await t.q(`insert into coupons (code, type, value, description, max_uses) values ('ONCE', 'fixed', 100, 'once', 1)`)
+    const n = await create('03000000140', { couponCode: 'ONCE' })
+    expect(await used('ONCE')).toBe(1)
+    await t.q(`update orders set status = 'Cancelled' where number = $1`, [n])
+    expect(await used('ONCE')).toBe(0)
+    // Cancelling twice gives back only once
+    await t.q(`update orders set status = 'Cancelled' where number = $1`, [n])
+    expect(await used('ONCE')).toBe(0)
+    // The freed use can go to someone else
+    const other = await create('03000000141', { couponCode: 'ONCE' })
+    await t.q(`update orders set status = 'Cancelled' where number = $1`, [other])
+    await t.q(`update orders set status = 'Confirmed' where number = $1`, [n])
+    expect(await used('ONCE')).toBe(1)
+  })
+
+  it('works the discount out again on edit, and takes the coupon off when the order no longer qualifies', async () => {
+    const n = await create('03000000150', { couponCode: 'FREESHIPPING' }, 2)
+    const before = await used('FREESHIPPING')
+    // A typed discount cannot replace the coupon's
+    await t.asRole('authenticated', OWNER, `select admin_edit_order($1, $2::jsonb, 250, 5000, 'more')`, [
+      n,
+      JSON.stringify([{ variantId: 'p01-220', qty: 3 }]),
+    ])
+    let o = await order(n)
+    expect(o).toMatchObject({ coupon_code: 'FREESHIPPING', coupon_discount: 0, shipping: 0 })
+    await t.asRole('authenticated', OWNER, `select admin_edit_order($1, $2::jsonb, 250, 0, 'less')`, [
+      n,
+      JSON.stringify([{ variantId: 'p01-220', qty: 1 }]),
+    ])
+    o = await order(n)
+    expect(o).toMatchObject({ coupon_code: null, coupon_discount: 0, shipping: 250 })
+    expect(await used('FREESHIPPING')).toBe(before - 1)
+  })
+
+  it('keeps codes away from visitors', async () => {
+    await expect(t.asRole('anon', null, `select validate_coupon('WELCOME10', 5000)`)).rejects.toThrow(
+      /permission denied/,
+    )
+    await expect(t.asRole('anon', null, `select claim_coupon('WELCOME10', 'CND-1')`)).rejects.toThrow(
+      /permission denied/,
+    )
+    const rows = await t.asRole<{ n: number }>('anon', null, `select count(*)::int n from coupons`)
+    expect(rows[0].n).toBe(0)
   })
 })
 

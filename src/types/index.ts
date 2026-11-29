@@ -115,8 +115,10 @@ export type OrderStatus =
 
 // Cash on delivery (Quetta) moves in three steps: customer pays the courier,
 // the courier holds it, then the courier settles with the business.
-// Easypaisa (every other city) is checked by hand: Pending Verification,
-// then Paid or Payment Rejected.
+// Easypaisa is checked by hand. The order is placed first (Awaiting Payment),
+// the customer sends the transaction ID (Pending Verification, shown as
+// "Submitted"), the team may ask for more (Verification Required), then
+// approves (Paid, shown as "Verified") or rejects it (Payment Rejected).
 export type PaymentStatus =
   | 'Pending Collection'
   | 'Collected by Courier'
@@ -124,7 +126,9 @@ export type PaymentStatus =
   | 'Reconciliation Required'
   | 'Disputed'
   | 'Adjusted'
+  | 'Awaiting Payment'
   | 'Pending Verification'
+  | 'Verification Required'
   | 'Paid'
   | 'Payment Rejected'
 
@@ -164,7 +168,8 @@ export type Order = {
   couponDiscount: number
   shipping: number
   total: number
-  paymentMethod: 'Cash on Delivery' | 'Easypaisa'
+  /** WhatsApp: agreed with the customer in the chat. The others are older online-checkout orders. */
+  paymentMethod: 'WhatsApp' | 'Cash on Delivery' | 'Easypaisa'
   paymentStatus: PaymentStatus
   /** What the customer sent for an Easypaisa payment */
   payment?: {

@@ -14,22 +14,18 @@ import {
   Empty,
   input,
   Loading,
-  PaymentBadge,
   StatusBadge,
   whatsappLink,
   done,
   doneWithUndo,
 } from '@/components/admin/ui'
 import CancelDialog from '@/components/admin/order/CancelDialog'
-import CodPanel from '@/components/admin/order/CodPanel'
 import DispatchDialog from '@/components/admin/order/DispatchDialog'
-import EasypaisaPanel from '@/components/admin/order/EasypaisaPanel'
 import EditItemsDialog from '@/components/admin/order/EditItemsDialog'
 import OrderMessages from '@/components/admin/order/OrderMessages'
 import { Field, Row } from '@/components/admin/order/parts'
 import { orderFlow, type AdminOrder } from '@/data/admin'
 import { formatPKR } from '@/lib/pricing'
-import { awaitingPayment } from '@/lib/payments'
 import type { OrderStatus } from '@/types'
 
 // The one obvious next step for each status
@@ -67,9 +63,7 @@ export default function AdminOrderPage() {
     )
   }
 
-  // An Easypaisa order moves forward only once its payment is approved
-  const unpaid = awaitingPayment(order) && order.status !== 'Cancelled'
-  const step = unpaid ? undefined : nextStep[order.status]
+  const step = nextStep[order.status]
   const reached =
     order.status === 'Failed Delivery'
       ? orderFlow.indexOf('Dispatched')
@@ -143,7 +137,6 @@ export default function AdminOrderPage() {
           <p className="mt-2 flex flex-wrap items-center gap-2 text-umber">
             Placed {dateTime(order.placedAt)}
             <StatusBadge status={order.status} />
-            <PaymentBadge status={order.paymentStatus} />
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -223,26 +216,13 @@ export default function AdminOrderPage() {
             </button>
             <button
               type="button"
-              onClick={() =>
-                setStatus(unpaid ? 'Pending Confirmation' : 'Confirmed', 'Cancellation refused, order kept')
-              }
+              onClick={() => setStatus('Confirmed', 'Cancellation refused, order kept')}
               className="btn-outline"
             >
               Keep the order
             </button>
           </div>
         </div>
-      )}
-
-      {unpaid && order.status !== 'Cancellation Requested' && (
-        <p role="status" className="mt-6 rounded-2xl bg-ember/20 p-4 text-toffee">
-          {order.paymentStatus === 'Payment Rejected'
-            ? 'Waiting for the customer to send new Easypaisa details. The order stays on hold until then.'
-            : 'Check the Easypaisa payment below first. Once you approve it, you can confirm the order.'}{' '}
-          <a href="#pay-h" className="link">
-            Go to the payment
-          </a>
-        </p>
       )}
 
       {order.status === 'Failed Delivery' && (
@@ -315,9 +295,7 @@ export default function AdminOrderPage() {
               )}
               <Row label="Delivery" value={order.shipping === 0 ? 'Free' : formatPKR(order.shipping)} />
               <div className="flex items-baseline justify-between border-t border-espresso pt-3">
-                <dt className="font-medium">
-                  {order.paymentMethod === 'Easypaisa' ? 'Total' : 'COD amount to collect'}
-                </dt>
+                <dt className="font-medium">Total</dt>
                 <dd className="font-display text-2xl">{formatPKR(order.total)}</dd>
               </div>
             </dl>
@@ -361,8 +339,6 @@ export default function AdminOrderPage() {
               </p>
             )}
           </section>
-
-          {order.paymentMethod === 'Easypaisa' ? <EasypaisaPanel order={order} /> : <CodPanel order={order} />}
         </div>
 
         <div className="space-y-6">

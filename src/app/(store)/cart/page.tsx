@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import ProductPhoto from '@/components/store/ProductPhoto'
-import OrderSummary from '@/components/store/OrderSummary'
+import CartSummary from '@/components/store/CartWhatsApp'
 import PopularPicks from '@/components/store/PopularPicks'
 import { computeTotals, formatPKR } from '@/lib/pricing'
 import { useAppDispatch, useAppSelector } from '@/store/store'
@@ -37,8 +37,8 @@ export default function CartPage() {
     })
   }, [dispatch])
   const remove = useCartRemove()
-  const { items, couponCode, hydrated } = useAppSelector(s => s.cart)
-  const totals = computeTotals(items, couponCode)
+  const { items, hydrated } = useAppSelector(s => s.cart)
+  const totals = computeTotals(items)
 
   if (!hydrated) {
     return (
@@ -172,14 +172,11 @@ export default function CartPage() {
         </ul>
 
         <div className="lg:sticky lg:top-36 lg:self-start">
-          <OrderSummary totals={totals}>
-            <Link href="/checkout" className="btn-primary w-full">
-              Go to checkout
-            </Link>
+          <CartSummary lines={totals.lines}>
             <Link href="/shop" className="link mt-4 block text-center text-sm">
               Keep shopping
             </Link>
-          </OrderSummary>
+          </CartSummary>
         </div>
       </div>
     </div>

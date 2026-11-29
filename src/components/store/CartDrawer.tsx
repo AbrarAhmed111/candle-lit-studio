@@ -5,17 +5,17 @@ import { useEffect } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
 import CandleArt from './CandleArt'
 import ProductPhoto from './ProductPhoto'
-import { store } from '@/data/store'
 import { computeTotals, formatPKR } from '@/lib/pricing'
 import { useAppDispatch, useAppSelector } from '@/store/store'
 import { setDrawer, setQty } from '@/store/cart/CartSlice'
 import { useCartRemove } from './useCartRemove'
+import { CartWhatsAppButton } from './CartWhatsApp'
 
 export default function CartDrawer() {
   const dispatch = useAppDispatch()
   const remove = useCartRemove()
-  const { items, couponCode, drawerOpen } = useAppSelector(s => s.cart)
-  const totals = computeTotals(items, couponCode)
+  const { items, drawerOpen } = useAppSelector(s => s.cart)
+  const totals = computeTotals(items)
   const close = () => dispatch(setDrawer(false))
 
   useEffect(() => {
@@ -30,8 +30,6 @@ export default function CartDrawer() {
   }, [drawerOpen, dispatch])
 
   if (!drawerOpen) return null
-
-  const progress = Math.min(100, ((store.freeShippingOver - totals.toFreeShipping) / store.freeShippingOver) * 100)
 
   return (
     <div className="fixed inset-0 z-[60] text-espresso" role="dialog" aria-modal="true" aria-label="Cart">
@@ -55,22 +53,6 @@ export default function CartDrawer() {
             <X size={20} />
           </button>
         </div>
-
-        {totals.lines.length > 0 && store.freeShippingOver > 0 && (
-          <div className="px-6 pb-4">
-            <p className="text-sm text-umber">
-              {totals.toFreeShipping > 0
-                ? `Add ${formatPKR(totals.toFreeShipping)} more for free delivery`
-                : 'You have free delivery on this order'}
-            </p>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-wax">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-caramel to-ember transition-[width] duration-700 ease-out"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          </div>
-        )}
 
         {totals.lines.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
@@ -173,15 +155,12 @@ export default function CartDrawer() {
 
             <div className="px-6 pb-6 pt-5">
               <div className="flex items-baseline justify-between">
-                <span className="text-umber">Subtotal</span>
+                <span className="text-umber">Product value</span>
                 <span className="font-display text-3xl">{formatPKR(totals.subtotal)}</span>
               </div>
-              <p className="mt-1 text-sm text-umber">
-                Delivery and coupons are worked out at checkout. Pay by Easypaisa.
-              </p>
-              <Link href="/checkout" onClick={close} className="btn-primary mt-5 w-full">
-                Go to checkout
-              </Link>
+              <div className="mt-5">
+                <CartWhatsAppButton lines={totals.lines} className="w-full" />
+              </div>
               <Link href="/cart" onClick={close} className="link mt-4 block text-center text-sm">
                 View full cart
               </Link>

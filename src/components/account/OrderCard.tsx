@@ -54,8 +54,7 @@ export default function OrderCard({ order }: { order: Order }) {
             </Link>
           </h3>
           <p className="mt-1 text-sm text-umber">
-            Placed {formatDate(order.placedAt)}. {items} {items === 1 ? 'item' : 'items'}, {formatPKR(order.total)},{' '}
-            {order.paymentMethod === 'Easypaisa' ? 'paid by Easypaisa' : 'cash on delivery'}.
+            Placed {formatDate(order.placedAt)}. {items} {items === 1 ? 'item' : 'items'}, {formatPKR(order.total)}.
           </p>
         </div>
         <StatusBadge status={order.status} />

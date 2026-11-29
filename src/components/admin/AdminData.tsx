@@ -12,7 +12,6 @@ import {
   adminSaveContent,
   adminSaveSettings,
   adminSyncList,
-  adminReviewPayment,
   adminUpdateOrder,
   loadAdminData,
   type AdminSnapshot,
@@ -21,6 +20,7 @@ import { buildCustomers, buildOrders, withHistory, type AdminCustomer, type Admi
 import { localOrders } from '@/lib/orders'
 import { seedShop } from '@/data/admin-seed'
 import { useLiveUpdates } from './useLiveUpdates'
+import { localInquiries } from '@/lib/inquiries'
 import type { SiteContent } from '@/data/content'
 
 export { seedShop }
@@ -66,12 +66,37 @@ export type Settings = {
   /** Hours a cart waits before the reminder email */
   abandonedCartHours: number
   invoicePrefix: string
-  /** Easypaisa account customers outside Quetta pay into */
-  easypaisaName: string
-  easypaisaNumber: string
-  /** Not used: kept so saved settings load */
-  whatsappEnabled: boolean
+  /** Country calling code of the WhatsApp number, digits only (92 for Pakistan) */
+  whatsappCountryCode: string
+  /** Buy now and the cart open WhatsApp only while this is on */
+  whatsappOrdering: boolean
+  /** Optional first line of the WhatsApp order message. Empty uses the built-in greeting. */
+  whatsappOrderMessage: string
+  /** Optional finance records. Off until the owner switches them on. */
+  financeEnabled: boolean
 }
+
+export type FinanceKind = 'Revenue' | 'Expense'
+
+export const financeCategories: Record<FinanceKind, string[]> = {
+  Revenue: ['Sales', 'Other income'],
+  Expense: ['Product costs', 'Packaging', 'Courier', 'Marketing', 'Other expenses'],
+}
+
+/** One figure the owner typed in. Nothing is added here automatically. */
+export type FinanceEntry = {
+  id: string
+  /** yyyy-mm-dd */
+  date: string
+  kind: FinanceKind
+  category: string
+  /** Whole rupees */
+  amount: number
+  note: string
+}
+
+/** A click on Buy now or Continue with WhatsApp: an inquiry, never an order */
+export type WhatsAppInquiry = { at: string; source: 'product' | 'cart'; productIds: string[]; items: number }
 
 /** Delivery fee for one city, or one area of a city */
 export type ShippingRate = {
@@ -169,6 +194,10 @@ export type Shop = {
   coupons: AdminCoupon[]
   campaigns: Campaign[]
   reviews: AdminReview[]
+  /** Optional, manually entered revenue and expenses */
+  finance: FinanceEntry[]
+  /** Measured automatically. Read only. */
+  inquiries: WhatsAppInquiry[]
   settings: Settings
 }
 
@@ -185,10 +214,11 @@ type AdminData = Shop & {
   /** Applies a change and records it in the order's history */
   updateOrder: (number: string, patch: Partial<AdminOrder>, event?: string) => void
   addNote: (number: string, text: string) => void
-  /** Approves or rejects an Easypaisa payment. The customer is emailed. */
-  reviewPayment: (number: string, approve: boolean, reason?: string) => void
-  /** Adds an order entered by hand, for phone and WhatsApp orders */
-  addOrder: (order: AdminOrder) => void
+  /**
+   * Adds an order entered by hand from WhatsApp. With the database, it is saved
+   * only once the database has checked the prices and the coupon.
+   */
+  addOrder: (order: AdminOrder) => Promise<{ ok: true } | { ok: false; error: string }>
   setProductActive: (id: string, active: boolean) => void
   setVariant: (variantId: string, values: { price: number; stock: number }) => void
   /** Adds the product, or replaces the one with the same id */
@@ -217,7 +247,7 @@ const save = (key: string, value: unknown) => {
 }
 
 // The field that identifies an item in each list
-const keyOf: Record<Exclude<keyof Shop, 'settings' | 'activity' | 'content'>, string> = {
+const keyOf: Record<Exclude<keyof Shop, 'settings' | 'activity' | 'content' | 'inquiries'>, string> = {
   shippingRates: 'id',
   customerNotes: 'phone',
   inbox: 'id',
@@ -230,6 +260,7 @@ const keyOf: Record<Exclude<keyof Shop, 'settings' | 'activity' | 'content'>, st
   coupons: 'code',
   campaigns: 'id',
   reviews: 'id',
+  finance: 'id',
 }
 
 // The last dashboard data, kept for this browser tab only, so reopening the
@@ -322,11 +353,18 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     ordersRef.current = all
     setOrders(all)
     const saved = load<Partial<Shop> | null>(SHOP_KEY, null)
-    if (saved) {
-      const merged = { ...shopRef.current, ...saved }
-      shopRef.current = merged
-      setShopState(merged)
+    // Demo mode: clicks made in this browser's storefront
+    const inquiries = localInquiries()
+    const merged = {
+      ...shopRef.current,
+      ...saved,
+      // Settings saved before WhatsApp ordering keep the new fields' defaults
+      settings: { ...shopRef.current.settings, ...saved?.settings },
+      finance: saved?.finance ?? shopRef.current.finance,
+      inquiries,
     }
+    shopRef.current = merged
+    setShopState(merged)
   }, [live, fetchLive, apply])
 
   /** Runs a database write. A failure tells the owner and reloads the true state. */
@@ -359,41 +397,45 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
   const updateOrder = useCallback<AdminData['updateOrder']>(
     (number, patch, event) => {
+      const before = ordersRef.current?.find(o => o.number === number)
       change(number, o => ({
         ...o,
         ...patch,
         history: event ? [...o.history, { at: new Date().toISOString(), text: event }] : o.history,
       }))
-      if (live) persist(() => adminUpdateOrder(number, patch, event))
+      // Cancelling gives a coupon use back; undoing the cancellation takes it again
+      const code = before?.couponCode
+      const step =
+        code && patch.status && patch.status !== before.status
+          ? patch.status === 'Cancelled'
+            ? -1
+            : before.status === 'Cancelled'
+              ? 1
+              : 0
+          : 0
+      if (live) {
+        // The database moves the count itself; reload so the dashboard shows it
+        if (step) adminUpdateOrder(number, patch, event).then(r => (r.ok ? fetchLive(true) : persist(async () => r)))
+        else persist(() => adminUpdateOrder(number, patch, event))
+        return
+      }
+      if (step) {
+        const next = {
+          ...shopRef.current,
+          coupons: shopRef.current.coupons.map(c => (c.code === code ? { ...c, used: Math.max(0, c.used + step) } : c)),
+        }
+        shopRef.current = next
+        setShopState(next)
+        save(SHOP_KEY, next)
+      }
     },
-    [change, live, persist],
+    [change, live, persist, fetchLive],
   )
 
   const addNote = useCallback<AdminData['addNote']>(
     (number, text) => {
       change(number, o => ({ ...o, notes: [...o.notes, { at: new Date().toISOString(), text }] }))
       if (live) persist(() => adminAddNote(number, text))
-    },
-    [change, live, persist],
-  )
-
-  const reviewPayment = useCallback<AdminData['reviewPayment']>(
-    (number, approve, reason = '') => {
-      const now = new Date().toISOString()
-      change(number, o => ({
-        ...o,
-        paymentStatus: approve ? 'Paid' : 'Payment Rejected',
-        payment: {
-          ...o.payment,
-          verifiedAt: approve ? now : undefined,
-          rejectionReason: approve ? undefined : reason,
-        },
-        history: [
-          ...o.history,
-          { at: now, text: approve ? 'Easypaisa payment approved' : `Easypaisa payment rejected: ${reason}` },
-        ],
-      }))
-      if (live) persist(() => adminReviewPayment(number, approve, reason))
     },
     [change, live, persist],
   )
@@ -432,8 +474,10 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
           }
           return { ok: true }
         })
+      } else if (key === 'inquiries') {
+        // Counted by the storefront, never edited here
       } else {
-        const listKey = key as Exclude<keyof Shop, 'settings' | 'activity' | 'products' | 'content'>
+        const listKey = key as Exclude<keyof Shop, 'settings' | 'activity' | 'products' | 'content' | 'inquiries'>
         const changes = diff(prev[listKey] as any[], next[listKey] as any[], keyOf[listKey])
         if (changes.upsert.length || changes.remove.length) persist(() => adminSyncList(listKey, changes))
       }
@@ -453,14 +497,24 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   }, [setShop])
 
   const addOrder = useCallback<AdminData['addOrder']>(
-    order => {
+    async order => {
+      if (live) {
+        // The database prices the order and decides the coupon. Nothing shows until it agrees.
+        const result = await adminCreateOrder(order)
+        if (!result.ok) return { ok: false, error: result.error }
+        await fetchLive(true)
+        return { ok: true }
+      }
       const next = ordersRef.current ? [order, ...ordersRef.current] : ordersRef.current
       ordersRef.current = next
       setOrders(next)
-      if (live) persist(() => adminCreateOrder(order))
-      else save(CREATED_KEY, [order, ...load<AdminOrder[]>(CREATED_KEY, [])])
+      save(CREATED_KEY, [order, ...load<AdminOrder[]>(CREATED_KEY, [])])
+      // Demo mode keeps the coupon's use count in step too
+      if (order.couponCode)
+        setShop('coupons', list => list.map(c => (c.code === order.couponCode ? { ...c, used: c.used + 1 } : c)))
+      return { ok: true }
     },
-    [live, persist],
+    [live, fetchLive, setShop],
   )
 
   const value = useMemo<AdminData>(
@@ -473,7 +527,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       refresh: () => fetchLive(),
       updateOrder,
       addNote,
-      reviewPayment,
       addOrder,
       setShop,
       setProductActive: (id, active) =>
@@ -491,7 +544,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
         ),
       deleteProduct: id => setShop('products', list => list.filter(p => p.id !== id)),
     }),
-    [shop, orders, live, loadError, fetchLive, updateOrder, addNote, reviewPayment, addOrder, setShop],
+    [shop, orders, live, loadError, fetchLive, updateOrder, addNote, addOrder, setShop],
   )
 
   return <Context.Provider value={value}>{children}</Context.Provider>
@@ -513,6 +566,8 @@ const emptyShop = (): Shop => ({
   coupons: [],
   campaigns: [],
   reviews: [],
+  finance: [],
+  inquiries: [],
 })
 
 export const useAdmin = () => {

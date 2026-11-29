@@ -1,19 +1,16 @@
 'use client'
 
-import { usePathname } from 'next/navigation'
 import { FaWhatsapp } from 'react-icons/fa'
-import { store } from '@/data/store'
+import { chatNumber, whatsappLink } from '@/lib/whatsapp'
 
-// Checkout keeps its place-order button clear of the floating chat button
-const hiddenOn = ['/checkout']
-
+/** Floating chat button. Hidden until a valid WhatsApp number is saved in Settings. */
 export default function WhatsAppButton() {
-  const pathname = usePathname()
-  if (hiddenOn.some(p => pathname.startsWith(p))) return null
+  const number = chatNumber()
+  if (!number) return null
 
   return (
     <a
-      href={`https://wa.me/${store.whatsapp}?text=${encodeURIComponent('Hello, I have a question about your candles.')}`}
+      href={whatsappLink(number, 'Hello, I have a question about your candles.')}
       target="_blank"
       rel="noreferrer"
       aria-label="Chat with us on WhatsApp"

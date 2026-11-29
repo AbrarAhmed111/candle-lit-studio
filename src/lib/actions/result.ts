@@ -18,7 +18,12 @@ export const friendly = (message: string | undefined) => {
   if (m.startsWith('PAYMENT_UNVERIFIED'))
     return 'Check and approve the Easypaisa payment first. Then you can confirm the order.'
   if (m.startsWith('PAYMENT:')) return m.slice(8).trim()
+  if (m.startsWith('ALREADY:')) return m.slice(8).trim()
   if (m.startsWith('INVALID: email')) return 'Enter your email address, like name@example.com.'
+  if (m.startsWith('INVALID: order cancelled')) return 'This order is cancelled, so its payment cannot be approved.'
+  if (m.startsWith('INVALID: order'))
+    return 'We could not open this order. Use the link in your order email, or track it with your mobile number.'
+  if (m.startsWith('INVALID: reason')) return 'Write a reason of at least a few words, so the customer can fix it.'
   if (m.startsWith('INVALID:')) return 'Some details are missing or not valid. Check the form and try again.'
   if (m.startsWith('SIGN_IN')) return 'Please sign in first.'
   if (m.startsWith('RATE_LIMIT')) return 'Too many tries in a short time. Please wait a few minutes and try again.'

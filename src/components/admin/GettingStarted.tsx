@@ -11,7 +11,7 @@ const KEY = 'cls_getting_started'
 
 /** A short to-do list for a new store, until every step is done or it is closed */
 export default function GettingStarted() {
-  const { live, orders, team, shippingRates, products } = useAdmin()
+  const { live, orders, team, products, settings } = useAdmin()
   const [ticked, setTicked] = useState<string[]>([])
   const [hidden, setHidden] = useState(true)
 
@@ -36,7 +36,13 @@ export default function GettingStarted() {
   if (!live || hidden || !orders) return null
 
   const steps = [
-    { id: 'details', label: 'Check your phone, address and delivery fee', href: '/admin/settings' },
+    { id: 'details', label: 'Check your phone and address', href: '/admin/settings' },
+    {
+      id: 'whatsapp',
+      label: 'Add your WhatsApp number so customers can order',
+      href: '/admin/settings#whatsapp-h',
+      done: Boolean(settings.whatsapp) && settings.whatsappOrdering,
+    },
     {
       id: 'photos',
       label: 'Upload your own product photos',
@@ -44,12 +50,6 @@ export default function GettingStarted() {
       done: products.some(p => p.images.some(i => i.includes('supabase'))),
     },
     { id: 'story', label: 'Write your story and FAQ in your own words', href: '/admin/website' },
-    {
-      id: 'cities',
-      label: 'Set delivery fees for your cities (optional)',
-      href: '/admin/settings',
-      done: shippingRates.length > 0,
-    },
     { id: 'team', label: 'Add the people who help you (optional)', href: '/admin/team', done: team.length > 1 },
     { id: 'messages', label: 'Read the automatic emails and adjust the wording', href: '/admin/messages' },
   ].map(s => ({ ...s, done: s.done || ticked.includes(s.id) }))

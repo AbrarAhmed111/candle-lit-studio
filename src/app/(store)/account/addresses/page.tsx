@@ -53,7 +53,7 @@ export default function AccountAddresses() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-5xl lg:text-6xl">Addresses</h1>
-          <p className="mt-3 text-lg text-umber">Saved addresses fill in checkout for you.</p>
+          <p className="mt-3 text-lg text-umber">Keep your delivery addresses handy for when you order on WhatsApp.</p>
         </div>
         <button type="button" onClick={() => setEditing('new')} className="btn-primary">
           <Plus size={17} /> Add address
@@ -63,7 +63,7 @@ export default function AccountAddresses() {
       {account.addresses.length === 0 ? (
         <div className="mt-8 rounded-2xl border border-hairline bg-linen p-10 text-center">
           <p className="font-display text-2xl">No saved addresses</p>
-          <p className="mt-2 text-umber">Add one now and skip the typing at checkout.</p>
+          <p className="mt-2 text-umber">Add one now so it is ready when you order.</p>
         </div>
       ) : (
         <ul className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">

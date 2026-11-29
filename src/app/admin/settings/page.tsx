@@ -5,20 +5,12 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useAdmin } from '@/components/admin/AdminData'
 import { card, PageHeader, done, SaveBar, useLeaveWarning } from '@/components/admin/ui'
 import { ShippingRates, StoreRules } from '@/components/admin/SettingsExtras'
-import EasypaisaAccount from '@/components/admin/EasypaisaAccount'
+import WhatsAppSettings, { FinanceSettings } from '@/components/admin/WhatsAppSettings'
 import HowItWorks from '@/components/admin/HowItWorks'
 import Switch from '@/components/ui/Switch'
 
 type TextKey =
-  | 'name'
-  | 'email'
-  | 'phone'
-  | 'whatsapp'
-  | 'address'
-  | 'announcement'
-  | 'shippingFee'
-  | 'freeShippingOver'
-  | 'deliveryEstimate'
+  'name' | 'email' | 'phone' | 'address' | 'announcement' | 'shippingFee' | 'freeShippingOver' | 'deliveryEstimate'
 
 export default function AdminSettingsPage() {
   const { settings, orders, setShop } = useAdmin()
@@ -53,7 +45,6 @@ export default function AdminSettingsPage() {
     'name',
     'email',
     'phone',
-    'whatsapp',
     'address',
     'announcement',
     'shippingFee',
@@ -78,12 +69,9 @@ export default function AdminSettingsPage() {
     e.preventDefault()
     const fee = Number(values.shippingFee)
     const free = Number(values.freeShippingOver)
-    const whatsapp = values.whatsapp.replace(/\D/g, '')
     if (values.name.trim().length < 2) return setError('Enter the store name.')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email))
       return setError('Enter an email address like name@example.com.')
-    if (!/^92\d{10}$/.test(whatsapp))
-      return setError('Enter the WhatsApp number with country code, for example 923001234567.')
     if (!Number.isInteger(fee) || fee < 0) return setError('Enter the delivery fee in whole rupees, 0 or more.')
     if (!Number.isInteger(free) || free < 0)
       return setError('Enter the free delivery amount in whole rupees, or 0 to switch it off.')
@@ -92,7 +80,6 @@ export default function AdminSettingsPage() {
       name: values.name.trim(),
       email: values.email.trim(),
       phone: values.phone.trim(),
-      whatsapp,
       address: values.address.trim(),
       announcement: values.announcement.trim(),
       deliveryEstimate: values.deliveryEstimate.trim(),
@@ -121,20 +108,28 @@ export default function AdminSettingsPage() {
     ['name', 'Store name'],
     ['email', 'Contact email'],
     ['phone', 'Phone shown on the site'],
-    ['whatsapp', 'WhatsApp number, with 92'],
   ]
 
   return (
     <>
-      <PageHeader title="Settings" text="Store details, delivery charges and the couriers you ship with." />
+      <PageHeader
+        title="Settings"
+        text="Store details, WhatsApp ordering, optional finance records and the couriers you ship with."
+      />
       <HowItWorks id="settings">
         <p>
-          Store details appear in the footer, on invoices and in emails. Delivery fees can be different for some cities.
-          Couriers you switch off disappear from the dispatch form.
+          Customers order on WhatsApp: set the number below. Nothing is paid on the website. Store details appear in the
+          footer, on invoices and in emails. Delivery fees are only used for orders you enter by hand; customers are
+          told delivery is confirmed on WhatsApp.
         </p>
       </HowItWorks>
 
       <div className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <WhatsAppSettings />
+        <FinanceSettings />
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <form onSubmit={submit} noValidate className="space-y-6">
           <section className={section} aria-labelledby="store-h">
             <h2 id="store-h" className="text-2xl">
@@ -171,7 +166,7 @@ export default function AdminSettingsPage() {
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="set-shippingFee" className="field-label">
-                  Delivery fee (Rs.)
+                  Usual delivery fee (Rs.)
                 </label>
                 <input {...bind('shippingFee')} inputMode="numeric" />
               </div>
@@ -189,7 +184,8 @@ export default function AdminSettingsPage() {
               </div>
             </div>
             <p className="mt-4 text-sm text-umber">
-              Payment: Easypaisa for every order. Delivery fees for single cities, like Quetta, are set below.
+              The fees fill in orders you enter by hand. Customers do not see them: they are told delivery charges are
+              confirmed on WhatsApp.
             </p>
           </section>
 
@@ -280,7 +276,6 @@ export default function AdminSettingsPage() {
           </form>
         </section>
 
-        <EasypaisaAccount />
         <ShippingRates />
         <StoreRules />
       </div>

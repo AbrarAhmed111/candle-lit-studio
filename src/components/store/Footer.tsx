@@ -16,6 +16,9 @@ export default function Footer() {
           <p className="mt-4 max-w-xs text-[0.95rem] text-wax/75">
             Hand-poured in Quetta. Slow to make, slow to burn, hard to forget.
           </p>
+          <p className="mt-5 flex items-center gap-2 text-sm text-wax/75">
+            <FaWhatsapp size={16} aria-hidden /> Order on WhatsApp. Delivery charges confirmed in the chat.
+          </p>
           <div className="mt-6 max-w-sm">
             <p className="mb-2 text-sm text-ivory">New scents and offers, before anyone else</p>
             <NewsletterForm tone="dark" />

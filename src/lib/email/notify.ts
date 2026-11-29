@@ -22,6 +22,10 @@ export const loadStore = async (db: Db) => {
     lowStock: (data?.low_stock_threshold as number) ?? 5,
     reviewDays: (data?.review_request_days as number) ?? 3,
     cartHours: (data?.abandoned_cart_hours as number) ?? 24,
+    phone: (data?.phone as string) ?? '',
+    whatsapp: (data?.whatsapp as string) ?? '',
+    easypaisaName: (data?.easypaisa_name as string) || ((data?.name as string) ?? ''),
+    easypaisaNumber: (data?.easypaisa_number as string) ?? '',
   }
 }
 
@@ -62,7 +66,12 @@ export async function sendTemplate(db: Db, store: Awaited<ReturnType<typeof load
   const email = renderEmail({
     subject: template.subject ?? store.name,
     body: template.body,
-    values: { store_name: store.name, ...values },
+    values: {
+      store_name: store.name,
+      // Shown as a number people can type into WhatsApp
+      store_whatsapp: store.whatsapp ? `+${store.whatsapp.replace(/\D/g, '')}` : store.phone,
+      ...values,
+    },
     storeName: store.name,
     footer: store.footer,
     unsubscribeUrl: options.unsubscribeUrl,
@@ -101,6 +110,13 @@ export const loadOrder = async (db: Db, number: string) => {
 /** How the order is paid, in words for {{payment_note}} and {{cancel_payment_note}} */
 const paymentWords = (o: any) => {
   const total = formatPKR(o.total)
+  // Orders agreed on WhatsApp: nothing was paid on the website
+  if (o.payment_method === 'WhatsApp')
+    return {
+      note: `Total ${total}. Payment is arranged with you on WhatsApp.`,
+      cancel: 'Nothing was charged on our website.',
+      method: 'arranged on WhatsApp',
+    }
   if (o.payment_method !== 'Easypaisa')
     return { note: `Total to pay on delivery: ${total}.`, cancel: 'Nothing was charged.', method: 'cash on delivery' }
   const method = `Easypaisa${o.payment_reference ? `, transaction ID ${o.payment_reference}` : ''}`
@@ -110,10 +126,12 @@ const paymentWords = (o: any) => {
       : 'If your Easypaisa payment reached us, we will contact you to return it.'
   const note =
     o.payment_status === 'Paid'
-      ? `Total ${total}, paid by Easypaisa. Thank you.`
+      ? `Total ${total}, paid by Easypaisa. Your payment is verified. Thank you.`
       : o.payment_status === 'Payment Rejected'
-        ? `Total ${total}. We could not confirm your Easypaisa payment yet.`
-        : `Total ${total}, paid by Easypaisa. We are checking your payment and will confirm it shortly.`
+        ? `Total ${total}. We could not verify your Easypaisa payment yet.`
+        : o.payment_status === 'Awaiting Payment' || o.payment_status === 'Verification Required'
+          ? `Total ${total}. We will contact you on WhatsApp about the payment.`
+          : `Total ${total}, paid by Easypaisa. We have your payment details and are verifying them now.`
   return { note, cancel, method }
 }
 
@@ -127,10 +145,12 @@ export const orderValues = (o: any, lines: any[], shipment: any): EmailValues =>
     })),
     { subtotal: o.subtotal, discount: o.coupon_discount, shipping: o.shipping, total: o.total },
     formatPKR,
-    o.payment_method === 'Easypaisa' ? 'Total' : 'Pay on delivery',
+    o.payment_method === 'Cash on Delivery' ? 'Pay on delivery' : 'Total',
   )
   const payment = paymentWords(o)
   return {
+    // Online payment is retired: the old payment link now opens the order tracker
+    payment_url: `${siteUrl}/track-order?order=${o.number}`,
     payment_method: payment.method,
     payment_note: payment.note,
     cancel_payment_note: payment.cancel,
@@ -157,41 +177,6 @@ const statusTemplate: Record<string, string> = {
   Dispatched: 'e-dispatch',
   Delivered: 'e-order-delivered',
   Cancelled: 'e-cancel',
-}
-
-/** A new order: confirmation to the customer, alert to the owner, low-stock alerts */
-export async function notifyOrderPlaced(number: string) {
-  if (!ready()) return
-  const db = createServiceClient()
-  if (!db) return
-  try {
-    const [store, data] = await Promise.all([loadStore(db), loadOrder(db, number)])
-    if (!data) return
-    const values = orderValues(data.order, data.lines, data.shipment)
-    const track = { label: 'Track your order', href: `${siteUrl}/track-order?order=${number}` }
-    await Promise.allSettled([
-      data.order.customer_email &&
-        sendTemplate(db, store, {
-          templateId: 'e-confirm',
-          to: data.order.customer_email,
-          values,
-          orderNumber: number,
-          dedupeKey: `e-confirm:${number}`,
-          button: track,
-        }),
-      sendTemplate(db, store, {
-        templateId: 'e-owner-order',
-        to: store.email,
-        values,
-        orderNumber: number,
-        dedupeKey: `e-owner-order:${number}`,
-        button: { label: 'Open the order', href: `${siteUrl}/admin/orders/${number}` },
-      }),
-      notifyLowStock(db, store, data.lines.map(l => l.variant_id).filter(Boolean)),
-    ])
-  } catch (error) {
-    console.error('[email] order placed', number, error)
-  }
 }
 
 /** Sends one order email again from the dashboard, even if it went out before */
@@ -290,6 +275,19 @@ async function reviewLinks(db: Db, lines: any[]) {
   })
 }
 
+/** Low-stock alerts for the sizes in an order the team just entered */
+export async function notifyStockAfterOrder(number: string) {
+  if (!ready()) return
+  const db = createServiceClient()
+  if (!db) return
+  try {
+    const [store, data] = await Promise.all([loadStore(db), loadOrder(db, number)])
+    if (data) await notifyLowStock(db, store, data.lines.map(l => l.variant_id).filter(Boolean))
+  } catch (error) {
+    console.error('[email] low stock', number, error)
+  }
+}
+
 async function notifyLowStock(db: Db, store: Awaited<ReturnType<typeof loadStore>>, variantIds: string[]) {
   if (!variantIds.length) return
   const { data } = await db
@@ -313,53 +311,6 @@ async function notifyLowStock(db: Db, store: Awaited<ReturnType<typeof loadStore
       }),
     ),
   )
-}
-
-// ---------- Easypaisa payments ----------
-
-/** The owner approved or rejected a payment: the customer hears either way */
-export async function notifyPaymentReviewed(number: string, approved: boolean, reason?: string) {
-  if (!ready()) return
-  const db = createServiceClient()
-  if (!db) return
-  try {
-    const [store, data] = await Promise.all([loadStore(db), loadOrder(db, number)])
-    if (!data?.order.customer_email) return
-    const templateId = approved ? 'e-payment-approved' : 'e-payment-rejected'
-    await sendTemplate(db, store, {
-      templateId,
-      to: data.order.customer_email,
-      values: { ...orderValues(data.order, data.lines, data.shipment), message: reason ?? '' },
-      orderNumber: number,
-      // A second rejection (after new details) must reach the customer too
-      dedupeKey: approved ? `${templateId}:${number}` : undefined,
-      button: approved
-        ? { label: 'View your order', href: `${siteUrl}/track-order?order=${number}` }
-        : { label: 'Send payment details', href: `${siteUrl}/track-order?order=${number}` },
-    })
-  } catch (error) {
-    console.error('[email] payment reviewed', number, error)
-  }
-}
-
-/** A customer sent new payment details after a rejection */
-export async function notifyPaymentResubmitted(number: string) {
-  if (!ready()) return
-  const db = createServiceClient()
-  if (!db) return
-  try {
-    const [store, data] = await Promise.all([loadStore(db), loadOrder(db, number)])
-    if (!data) return
-    await sendTemplate(db, store, {
-      templateId: 'e-owner-payment',
-      to: store.email,
-      values: orderValues(data.order, data.lines, data.shipment),
-      orderNumber: number,
-      button: { label: 'Check the payment', href: `${siteUrl}/admin/orders/${number}` },
-    })
-  } catch (error) {
-    console.error('[email] payment resubmitted', number, error)
-  }
 }
 
 // ---------- Other events ----------

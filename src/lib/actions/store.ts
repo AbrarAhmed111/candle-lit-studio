@@ -1,103 +1,11 @@
 'use server'
 
-import { revalidateTag } from 'next/cache'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { createClient } from '@/lib/supabase/server'
-import { CATALOG_TAG } from '@/lib/catalog/server'
 import { normalisePkMobile } from '@/lib/pricing'
-import type { Coupon, Order } from '@/types'
+import type { Order } from '@/types'
 import { fail, friendly, ok, NOT_CONNECTED, type ActionResult } from './result'
-import {
-  notifyCancelRequest,
-  notifyInquiry,
-  notifyNewSubscriber,
-  notifyOrderPlaced,
-  notifyPaymentResubmitted,
-} from '@/lib/email/notify'
-import { cleanReference } from '@/lib/payments'
-
-export type CheckoutInput = {
-  customer: {
-    name: string
-    phone: string
-    email: string
-    city: string
-    area: string
-    address: string
-    landmark?: string
-    postalCode?: string
-    notes?: string
-  }
-  lines: { variantId: string; colour?: string; qty: number }[]
-  couponCode?: string | null
-  /** The Easypaisa transfer: transaction ID and the uploaded screenshot's path */
-  payment: { reference: string; proof: string }
-  /** The browser's cart id, so a saved cart is marked as recovered */
-  cartId?: string | null
-  /** Join the newsletter with the checkout email */
-  subscribe?: boolean
-}
-
-export type PlacedOrder = { number: string; accessToken: string; total: number }
-
-/** Places an Easypaisa order. Prices, stock, the coupon and the payment details are checked again in the database. */
-export async function placeOrder(input: CheckoutInput): Promise<ActionResult<PlacedOrder>> {
-  if (!isSupabaseConfigured) return fail(NOT_CONNECTED)
-  const phone = normalisePkMobile(input.customer.phone)
-  if (!phone) return fail('Enter a Pakistani mobile number like 0300 1234567.')
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.customer.email?.trim() ?? ''))
-    return fail('Enter your email address, like name@example.com.')
-
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('place_order', {
-    payload: {
-      ...input,
-      customer: { ...input.customer, phone },
-      payment: { reference: cleanReference(input.payment.reference), proof: input.payment.proof },
-    },
-  })
-  if (error) return fail(friendly(error.message))
-
-  if (input.subscribe && input.customer.email) {
-    await supabase.rpc('subscribe', { email: input.customer.email, name: input.customer.name, source: 'Checkout' })
-  }
-  // Stock and sold counts changed
-  revalidateTag(CATALOG_TAG)
-  const placed = data as PlacedOrder
-  // Confirmation, owner alert and low-stock alerts. A failed email never fails the order.
-  await notifyOrderPlaced(placed.number)
-  return ok(placed)
-}
-
-export async function validateCoupon(
-  code: string,
-  subtotal: number,
-  lines?: { variantId: string; qty: number }[],
-  customer?: { phone?: string; email?: string },
-): Promise<ActionResult<Coupon>> {
-  if (!isSupabaseConfigured) return fail(NOT_CONNECTED)
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('validate_coupon', {
-    code,
-    subtotal: Math.round(subtotal),
-    lines: lines ?? null,
-    phone: (customer?.phone && normalisePkMobile(customer.phone)) || null,
-    email: customer?.email?.trim() || null,
-  })
-  if (error) return fail(friendly(error.message))
-  const result = data as { ok: boolean; coupon?: Coupon; message?: string }
-  return result.ok && result.coupon ? ok(result.coupon) : fail(result.message ?? 'That code cannot be used.')
-}
-
-/** Confirmation page: needs the secret the browser got when it placed the order */
-export async function getPlacedOrder(number: string, token: string): Promise<ActionResult<Order | null>> {
-  if (!isSupabaseConfigured) return fail(NOT_CONNECTED)
-  if (!/^[0-9a-f-]{36}$/i.test(token)) return ok(null)
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('get_order', { order_number: number, token })
-  if (error) return fail(friendly(error.message))
-  return ok((data as Order) ?? null)
-}
+import { notifyCancelRequest, notifyInquiry, notifyNewSubscriber } from '@/lib/email/notify'
 
 export async function trackOrder(number: string, phone: string): Promise<ActionResult<Order | null>> {
   if (!isSupabaseConfigured) return fail(NOT_CONNECTED)
@@ -135,49 +43,22 @@ export async function requestCancellation(
   return ok(null)
 }
 
-/** After a rejected payment the customer sends a new transaction ID and screenshot */
-export async function resubmitPayment(values: {
-  number: string
-  phone?: string
-  token?: string | null
-  reference: string
-  proof: string
-}): Promise<ActionResult> {
-  if (!isSupabaseConfigured) return fail(NOT_CONNECTED)
+/**
+ * Counts a click on Buy now or Continue with WhatsApp. It is an inquiry, not an
+ * order: the customer may never send the message. No personal details are kept.
+ */
+export async function logWhatsAppInquiry(inquiry: {
+  source: 'product' | 'cart'
+  productIds: string[]
+  items: number
+}): Promise<void> {
+  if (!isSupabaseConfigured) return
+  if (!['product', 'cart'].includes(inquiry.source)) return
+  const items = Math.min(Math.max(1, Math.round(Number(inquiry.items) || 1)), 100000)
+  const ids = [...new Set(inquiry.productIds.filter(id => typeof id === 'string' && id.length <= 64))].slice(0, 200)
   const supabase = await createClient()
-  const { error } = await supabase.rpc('resubmit_payment', {
-    order_number: values.number,
-    phone: (values.phone && normalisePkMobile(values.phone)) || '',
-    token: values.token && /^[0-9a-f-]{36}$/i.test(values.token) ? values.token : null,
-    reference: cleanReference(values.reference),
-    proof: values.proof,
-  })
-  if (error) return fail(friendly(error.message))
-  await notifyPaymentResubmitted(values.number)
-  return ok(null)
-}
-
-/** Remembers a checkout cart so a reminder email can bring the customer back */
-export async function saveCart(cart: {
-  id: string
-  email: string
-  name?: string
-  phone?: string
-  items: { productId: string; variantId: string; colour?: string; qty: number }[]
-  subtotal: number
-}): Promise<ActionResult> {
-  if (!isSupabaseConfigured) return ok(null)
-  if (!/^[0-9a-f-]{36}$/i.test(cart.id) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cart.email.trim())) return ok(null)
-  const supabase = await createClient()
-  const { error } = await supabase.rpc('save_cart', {
-    cart: cart.id,
-    email: cart.email.trim(),
-    name: cart.name?.trim() || null,
-    phone: cart.phone ? normalisePkMobile(cart.phone) : null,
-    items: cart.items,
-    subtotal: Math.round(cart.subtotal),
-  })
-  return error ? fail(friendly(error.message)) : ok(null)
+  // A failed count never gets in the customer's way
+  await supabase.rpc('log_whatsapp_inquiry', { source: inquiry.source, product_ids: ids, item_count: items })
 }
 
 /** The items of a saved cart, for the link in the reminder email */

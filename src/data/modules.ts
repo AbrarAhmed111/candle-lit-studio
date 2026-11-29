@@ -1,7 +1,6 @@
 // Dashboard areas a manager can be given. Administrators always have all of them.
 export const modules = [
   'Orders',
-  'Payments',
   'Customers',
   'Products',
   'Categories',
@@ -10,5 +9,6 @@ export const modules = [
   'Messages',
   'Newsletter',
   'Reports',
+  'Finance',
   'Settings',
 ] as const

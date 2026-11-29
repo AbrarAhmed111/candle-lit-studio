@@ -14,12 +14,11 @@ import {
   input,
   Loading,
   PageHeader,
-  PaymentBadge,
   StatusBadge,
   td,
   th,
 } from '@/components/admin/ui'
-import { orderFlow, paymentFlow } from '@/data/admin'
+import { orderFlow } from '@/data/admin'
 import { formatPKR } from '@/lib/pricing'
 import type { OrderStatus } from '@/types'
 import HowItWorks from '@/components/admin/HowItWorks'
@@ -38,7 +37,6 @@ function Orders() {
   const params = useSearchParams()
   const status = params.get('status') ?? ''
   const [query, setQuery] = useState('')
-  const [payment, setPayment] = useState('')
   const [city, setCity] = useState('')
   const [courier, setCourier] = useState('')
   const [page, setPage] = useState(1)
@@ -78,7 +76,6 @@ function Orders() {
         (digits.length > 2 && o.customer.phone.includes(digits)) ||
         o.shipment?.trackingId.includes(q) ||
         o.lines.some(l => l.name.toLowerCase().includes(q))) &&
-      (!payment || o.paymentStatus === payment) &&
       (!city || o.customer.city === city) &&
       (!courier || o.shipment?.courier === courier),
   )
@@ -86,11 +83,10 @@ function Orders() {
   const pages = Math.max(1, Math.ceil(found.length / PAGE))
   const current = Math.min(page, pages)
   const shown = found.slice((current - 1) * PAGE, current * PAGE)
-  const filtered = Boolean(q || payment || city || courier || status)
+  const filtered = Boolean(q || city || courier || status)
 
   const clear = () => {
     setQuery('')
-    setPayment('')
     setCity('')
     setCourier('')
     setStatus('')
@@ -98,19 +94,7 @@ function Orders() {
 
   const exportCsv = () =>
     downloadCsv('orders.csv', [
-      [
-        'Order',
-        'Placed',
-        'Customer',
-        'Phone',
-        'City',
-        'Items',
-        'Total (PKR)',
-        'Payment',
-        'Status',
-        'Courier',
-        'Tracking ID',
-      ],
+      ['Order', 'Placed', 'Customer', 'Phone', 'City', 'Items', 'Total (PKR)', 'Status', 'Courier', 'Tracking ID'],
       ...found.map(o => [
         o.number,
         dateTime(o.placedAt),
@@ -119,7 +103,6 @@ function Orders() {
         o.customer.city,
         o.lines.reduce((n, l) => n + l.qty, 0),
         o.total,
-        o.paymentStatus,
         o.status,
         o.shipment?.courier ?? '',
         o.shipment?.trackingId ?? '',
@@ -130,7 +113,7 @@ function Orders() {
     <>
       <PageHeader
         title="Orders"
-        text="Every order is paid by Easypaisa. Check the payment, confirm, pack, then dispatch."
+        text="Orders you agreed with customers on WhatsApp, entered by hand. Confirm, pack, then dispatch."
       >
         <button
           type="button"
@@ -187,7 +170,7 @@ function Orders() {
         })}
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
         <div className="relative col-span-2 sm:col-span-3 lg:col-span-1">
           <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-umber" />
           <input
@@ -202,20 +185,6 @@ function Orders() {
             className={`${input} w-full pl-10`}
           />
         </div>
-        <select
-          aria-label="Payment status"
-          value={payment}
-          onChange={e => {
-            setPayment(e.target.value)
-            setPage(1)
-          }}
-          className={`${input} min-w-0`}
-        >
-          <option value="">Any payment status</option>
-          {paymentFlow.map(p => (
-            <option key={p}>{p}</option>
-          ))}
-        </select>
         <select
           aria-label="City"
           value={city}
@@ -277,7 +246,6 @@ function Orders() {
                     <th className={th}>Customer</th>
                     <th className={th}>Items</th>
                     <th className={`${th} text-right`}>Total</th>
-                    <th className={th}>Payment</th>
                     <th className={th}>Status</th>
                     <th className={th}>Courier</th>
                   </tr>
@@ -307,9 +275,6 @@ function Orders() {
                       </td>
                       <td className={`${td} tabular-nums`}>{o.lines.reduce((n, l) => n + l.qty, 0)}</td>
                       <td className={`${td} text-right tabular-nums`}>{formatPKR(o.total)}</td>
-                      <td className={td}>
-                        <PaymentBadge status={o.paymentStatus} />
-                      </td>
                       <td className={td}>
                         <StatusBadge status={o.status} />
                       </td>
@@ -341,7 +306,6 @@ function Orders() {
                     </span>
                     <span className="mt-2.5 flex flex-wrap gap-2">
                       <StatusBadge status={o.status} />
-                      <PaymentBadge status={o.paymentStatus} />
                     </span>
                   </Link>
                 </li>
