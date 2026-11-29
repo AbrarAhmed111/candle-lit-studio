@@ -184,7 +184,8 @@ export default function AdminCustomersPage() {
         open={Boolean(viewed)}
         onClose={() => setOpenPhone(null)}
         label="Customer profile"
-        className="max-w-lg rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-lg rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         {viewed && (
           <>
@@ -198,7 +199,7 @@ export default function AdminCustomersPage() {
               ].map(([label, value]) => (
                 <div key={label} className="rounded-2xl bg-wax/60 p-3">
                   <dt className="text-sm text-umber">{label}</dt>
-                  <dd className="mt-1 font-display text-xl">{value}</dd>
+                  <dd className="mt-1 whitespace-nowrap font-display text-lg sm:text-xl">{value}</dd>
                 </div>
               ))}
             </dl>
@@ -226,20 +227,21 @@ export default function AdminCustomersPage() {
             </a>
             <CustomerNotes key={viewed.phone} phone={viewed.phone} name={viewed.name} />
             <h3 className="mt-6 font-sans text-sm font-semibold tracking-normal">Order history</h3>
-            <ul className="mt-2 max-h-60 divide-y divide-hairline overflow-y-auto border-y border-hairline">
+            {/* The dialog scrolls as a whole: no second scroll box here */}
+            <ul className="mt-2 divide-y divide-hairline border-y border-hairline">
               {viewed.orders.map(o => (
                 <li key={o.number}>
                   <Link
                     href={`/admin/orders/${o.number}`}
-                    className="flex items-center justify-between gap-3 py-3 hover:text-caramel"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-3 hover:text-caramel"
                   >
-                    <span>
+                    <span className="whitespace-nowrap">
                       <span className="font-medium">{o.number}</span>
                       <span className="ml-2 text-sm text-umber">{shortDate(o.placedAt)}</span>
                     </span>
-                    <span className="flex items-center gap-3">
+                    <span className="ml-auto flex items-center gap-3">
                       <StatusBadge status={o.status} />
-                      <span className="tabular-nums">{formatPKR(o.total)}</span>
+                      <span className="whitespace-nowrap tabular-nums">{formatPKR(o.total)}</span>
                     </span>
                   </Link>
                 </li>

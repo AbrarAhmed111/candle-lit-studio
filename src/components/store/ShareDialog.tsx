@@ -63,7 +63,8 @@ export default function ShareDialog({ product, open: isOpen, onClose }: Props) {
       open={isOpen}
       onClose={onClose}
       label={`Share ${product.name}`}
-      className="max-w-md overflow-hidden rounded-[2rem] bg-ivory shadow-2xl"
+      className="max-w-md rounded-[2rem] bg-ivory shadow-2xl"
+      bodyClassName=""
     >
       {/* What the link looks like when it lands in a chat */}
       <div className="flex items-center gap-4 bg-wax/60 p-5 pr-16">

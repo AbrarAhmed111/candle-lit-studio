@@ -77,7 +77,8 @@ export default function AdminMessagesPage() {
         open={Boolean(current)}
         onClose={() => setEditing(null)}
         label="Edit message"
-        className="max-w-3xl rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-3xl rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         {current && <TemplateForm key={current.id} template={current} onDone={() => setEditing(null)} />}
       </Modal>

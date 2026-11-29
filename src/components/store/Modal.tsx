@@ -16,6 +16,13 @@ type Props = {
   children: ReactNode
   /** Classes for the panel: width, background, shape */
   className?: string
+  /**
+   * Classes for the scrolling body, usually its padding. When given, the panel
+   * is capped to the screen height and scrolls inside itself, so the close
+   * button always stays in view. Leave it out for panels that lay out their
+   * own children (photo viewers, split layouts).
+   */
+  bodyClassName?: string
   /** Classes for the backdrop */
   overlayClassName?: string
   closeClassName?: string
@@ -26,10 +33,21 @@ type Props = {
  * closing animation, traps Tab, closes on Escape or a backdrop click, and
  * returns focus to whatever opened it.
  */
-export default function Modal({ open, onClose, label, children, className, overlayClassName, closeClassName }: Props) {
+export default function Modal({
+  open,
+  onClose,
+  label,
+  children,
+  className,
+  bodyClassName,
+  overlayClassName,
+  closeClassName,
+}: Props) {
   const [mounted, setMounted] = useState(false)
   const [closing, setClosing] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
+  const overlay = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
   const opener = useRef<Element | null>(null)
 
   useEffect(() => {
@@ -55,8 +73,14 @@ export default function Modal({ open, onClose, label, children, className, overl
     if (!mounted) return
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    panel.current?.focus()
+    // Focusing must not scroll: a tall panel would open with its title and close button out of view
+    panel.current?.focus({ preventScroll: true })
+    const top = requestAnimationFrame(() => {
+      overlay.current?.scrollTo({ top: 0 })
+      body.current?.scrollTo({ top: 0 })
+    })
     return () => {
+      cancelAnimationFrame(top)
       document.body.style.overflow = previous
     }
   }, [mounted])
@@ -87,6 +111,7 @@ export default function Modal({ open, onClose, label, children, className, overl
 
   return createPortal(
     <div
+      ref={overlay}
       data-state={closing ? 'closing' : 'open'}
       className={clsx(
         // Flex with an auto margin keeps a tall panel reachable when it scrolls
@@ -104,9 +129,23 @@ export default function Modal({ open, onClose, label, children, className, overl
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className={clsx('modal-panel relative m-auto w-full focus:outline-none', className)}
+        className={clsx(
+          'modal-panel relative m-auto w-full focus:outline-none',
+          bodyClassName !== undefined &&
+            'flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-h-[calc(100dvh-3rem)]',
+          className,
+        )}
       >
-        {children}
+        {bodyClassName !== undefined ? (
+          <div
+            ref={body}
+            className={clsx('min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]', bodyClassName)}
+          >
+            {children}
+          </div>
+        ) : (
+          children
+        )}
         <button
           type="button"
           onClick={onClose}

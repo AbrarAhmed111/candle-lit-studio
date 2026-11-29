@@ -217,7 +217,8 @@ export default function AdminDiscountsPage() {
         open={coupon !== null}
         onClose={() => setCoupon(null)}
         label="Coupon"
-        className="max-w-lg rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-lg rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         {coupon !== null && (
           <CouponForm key={coupon} initial={coupons.find(c => c.code === coupon)} onDone={() => setCoupon(null)} />
@@ -227,7 +228,8 @@ export default function AdminDiscountsPage() {
         open={campaign !== null}
         onClose={() => setCampaign(null)}
         label="Sale"
-        className="max-w-lg rounded-[2rem] bg-ivory p-6 shadow-2xl sm:p-8"
+        className="max-w-lg rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
       >
         {campaign !== null && (
           <SaleForm key={campaign} initial={campaigns.find(c => c.id === campaign)} onDone={() => setCampaign(null)} />
