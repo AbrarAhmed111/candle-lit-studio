@@ -21,7 +21,9 @@ export default async function StoreLayout({ children }: { children: ReactNode })
         Skip to content
       </a>
       <Header />
-      <main id="main">{children}</main>
+      <main id="main" className="overflow-x-clip">
+        {children}
+      </main>
       <Footer />
       <WhatsAppButton />
       <NewsletterPopup />

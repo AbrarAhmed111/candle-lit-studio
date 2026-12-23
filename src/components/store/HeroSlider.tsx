@@ -42,7 +42,7 @@ export default function HeroSlider() {
     <section
       aria-roledescription="carousel"
       aria-label="Featured"
-      className="relative flex min-h-[100svh] flex-col overflow-hidden bg-soot text-ivory"
+      className="hero-recede relative flex min-h-[100svh] flex-col overflow-hidden bg-soot text-ivory"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)}
@@ -77,7 +77,11 @@ export default function HeroSlider() {
             src={s.image}
             alt={i === index ? s.alt : ''}
             fetchPriority={i === 0 ? 'high' : 'low'}
-            className={clsx('absolute inset-0 h-full w-full object-cover lg:left-[16%]', i === index && 'hero-photo')}
+            className={clsx(
+              // Phones: the photo fills the top, so the flame stays clear of the headline
+              'absolute inset-x-0 top-0 h-[66%] w-full object-cover lg:left-[16%] lg:h-full',
+              i === index && 'hero-photo',
+            )}
             style={{ objectPosition: s.position }}
           />
         </div>
@@ -86,7 +90,7 @@ export default function HeroSlider() {
       {/* Darkens the copy side so text stays readable on any photo */}
       <div
         aria-hidden
-        className="absolute inset-0 bg-gradient-to-t from-soot via-soot/60 to-soot/10 lg:bg-gradient-to-r lg:from-soot lg:from-20% lg:via-soot/55 lg:via-45% lg:to-transparent lg:to-75%"
+        className="absolute inset-0 bg-gradient-to-t from-soot from-[36%] via-soot/55 via-[56%] to-soot/0 lg:bg-gradient-to-r lg:from-soot lg:from-20% lg:via-soot/55 lg:via-45% lg:to-transparent lg:to-75%"
       />
       <div aria-hidden className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-soot/80 to-transparent" />
 

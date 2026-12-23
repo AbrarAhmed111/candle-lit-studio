@@ -211,6 +211,7 @@ export default function Header() {
             <button
               type="button"
               onClick={() => dispatch(setDrawer(true))}
+              data-cart-button
               aria-label={`Open cart, ${cartCount} items`}
               className={clsx(iconBtn, '-mr-2')}
             >

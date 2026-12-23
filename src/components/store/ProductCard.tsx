@@ -2,11 +2,12 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Heart, Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 import ProductPhoto from './ProductPhoto'
+import { flyToCart } from '@/lib/fly-to-cart'
 import { formatPKR, fromPrice, totalStock } from '@/lib/pricing'
 import { useAppDispatch, useAppSelector } from '@/store/store'
 import { addItem, setDrawer } from '@/store/cart/CartSlice'
@@ -33,6 +34,21 @@ export default function ProductCard({ product }: { product: Product }) {
     return () => clearTimeout(t)
   }, [added])
 
+  const media = useRef<HTMLDivElement>(null)
+
+  // The card leans towards the mouse. Touch screens never get the hover, so they skip it.
+  const lean = (e: React.PointerEvent) => {
+    const el = media.current
+    if (!el || e.pointerType !== 'mouse') return
+    const box = el.getBoundingClientRect()
+    el.style.setProperty('--ry', `${((e.clientX - box.left) / box.width - 0.5) * 12}deg`)
+    el.style.setProperty('--rx', `${(0.5 - (e.clientY - box.top) / box.height) * 9}deg`)
+  }
+  const settle = () => {
+    media.current?.style.removeProperty('--rx')
+    media.current?.style.removeProperty('--ry')
+  }
+
   const quickAdd = () => {
     if (!firstAvailable) return
     // A candle that comes in colours opens its page, where the customer picks one
@@ -41,7 +57,10 @@ export default function ProductCard({ product }: { product: Product }) {
     dispatch(addItem({ productId: product.id, variantId: firstAvailable.id, qty: 1 }))
     // The drawer greets the first item only. After that a toast is enough.
     if (cartEmpty) dispatch(setDrawer(true))
-    else toast.success(`${product.name} added to cart`)
+    else {
+      flyToCart(media.current?.querySelector('img'))
+      toast.success(`${product.name} added to cart`)
+    }
   }
 
   const toggleSaved = () => {
@@ -52,6 +71,9 @@ export default function ProductCard({ product }: { product: Product }) {
   return (
     <article className="group relative flex flex-col">
       <div
+        ref={media}
+        onPointerMove={lean}
+        onPointerLeave={settle}
         className="alcove card-media relative aspect-[4/5] overflow-hidden"
         style={{ backgroundColor: product.art.bg }}
       >
@@ -105,7 +127,7 @@ export default function ProductCard({ product }: { product: Product }) {
               {product.name}
             </Link>
           </h3>
-          <p className="mt-1 truncate text-sm text-umber">{product.fragrance ?? product.tagline}</p>
+          <p className="mt-1 line-clamp-2 text-sm text-umber">{product.fragrance ?? product.tagline}</p>
           <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-[0.95rem]">
             {hasChoices && <span className="text-sm text-umber">From</span>}
             <span className="font-medium">{formatPKR(sale)}</span>

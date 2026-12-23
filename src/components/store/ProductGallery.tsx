@@ -17,6 +17,24 @@ export default function ProductGallery({ product }: { product: Product }) {
 
   const step = (by: number) => setActive(i => (i + by + count) % count)
 
+  // Phones: swipe between photos
+  const touchX = useRef<number | null>(null)
+  const swipe = many
+    ? {
+        onTouchStart: (e: React.TouchEvent) => {
+          touchX.current = e.touches[0].clientX
+        },
+        onTouchEnd: (e: React.TouchEvent) => {
+          const dx = touchX.current === null ? 0 : e.changedTouches[0].clientX - touchX.current
+          touchX.current = null
+          if (Math.abs(dx) < 40) return
+          // Otherwise the end of the swipe also counts as a tap and opens the full view
+          e.preventDefault()
+          step(dx < 0 ? 1 : -1)
+        },
+      }
+    : {}
+
   // Zoom follows the pointer. Mouse only: on touch, a tap opens the full view.
   const track = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse' || !frame.current) return
@@ -41,12 +59,14 @@ export default function ProductGallery({ product }: { product: Product }) {
     <div className="lg:sticky lg:top-36">
       <button
         ref={frame}
+        data-main-photo
         type="button"
         onClick={() => setFull(true)}
+        {...swipe}
         onPointerMove={track}
         onPointerLeave={() => setZoomed(false)}
         aria-label={`Open ${product.name} photo ${active + 1} in full view`}
-        className="alcove group/photo relative block aspect-[4/5] w-full cursor-zoom-in overflow-hidden"
+        className="alcove group/photo relative block aspect-[4/5] w-full cursor-zoom-in touch-pan-y overflow-hidden"
         style={{ backgroundColor: product.art.bg }}
       >
         <span key={active} className="fade-up block h-full w-full">

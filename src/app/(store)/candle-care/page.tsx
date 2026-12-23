@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Breadcrumbs from '@/components/store/Breadcrumbs'
+import Reveal from '@/components/store/Reveal'
 import CandleArt from '@/components/store/CandleArt'
 import { careSteps, safetyNotes } from '@/data/store'
 import { loadCatalog } from '@/lib/catalog/server'
@@ -27,13 +28,13 @@ export default async function CandleCarePage() {
         <div>
           <ol className="divide-y divide-hairline border-y border-hairline">
             {careSteps.map((s, i) => (
-              <li key={s.title} className="grid grid-cols-[3rem_1fr] gap-4 py-7">
+              <Reveal as="li" key={s.title} className="grid grid-cols-[3rem_1fr] gap-4 py-7">
                 <span className="font-display text-4xl italic text-caramel">{i + 1}</span>
                 <div>
                   <h2 className="text-2xl">{s.title}</h2>
                   <p className="mt-2 max-w-prose text-umber">{s.body}</p>
                 </div>
-              </li>
+              </Reveal>
             ))}
           </ol>
 

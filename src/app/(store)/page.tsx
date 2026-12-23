@@ -7,6 +7,7 @@ import HeroSlider from '@/components/store/HeroSlider'
 import NewsletterForm from '@/components/store/NewsletterForm'
 import ProductCard from '@/components/store/ProductCard'
 import RecentlyViewed from '@/components/store/RecentlyViewed'
+import CandleStage from '@/components/store/candle3d/CandleStage'
 import Reveal from '@/components/store/Reveal'
 import Stars from '@/components/store/Stars'
 import { getProduct, products, productsInCategory, testimonials, topCategories } from '@/data/products'
@@ -15,7 +16,7 @@ import JsonLd from '@/components/store/JsonLd'
 import { social } from '@/data/content'
 import { campaign, store } from '@/data/store'
 import { siteUrl } from '@/lib/supabase/config'
-import { formatDate, formatPKR, fromPrice } from '@/lib/pricing'
+import { formatDate, formatPKR, fromPrice, totalStock } from '@/lib/pricing'
 import { loadCatalog } from '@/lib/catalog/server'
 
 const fragrances = [
@@ -48,6 +49,21 @@ export default async function Home() {
     .filter(p => p !== undefined)
     .slice(0, 2)
 
+  // Jar candles with scent notes, for the 3D candle
+  const stage = products
+    .filter(p => p.art.shape === 'jar' && p.notes && totalStock(p) > 0)
+    .slice(0, 5)
+    .map(p => ({
+      slug: p.slug,
+      name: p.name,
+      tagline: p.tagline,
+      notes: p.notes!,
+      price: fromPrice(p).sale,
+      hasSizes: p.variants.length > 1,
+      wax: p.art.wax,
+      vessel: p.art.vessel,
+    }))
+
   return (
     <>
       <JsonLd
@@ -67,7 +83,7 @@ export default async function Home() {
       <HeroSlider />
 
       {/* Fragrance ticker */}
-      <div className="overflow-hidden border-y border-espresso/15 bg-wax py-5" aria-hidden>
+      <div className="relative overflow-hidden border-y border-espresso/15 bg-wax py-5" aria-hidden>
         <div className="marquee">
           {[...fragrances, ...fragrances].map((f, i) => (
             <span key={i} className="flex items-center whitespace-nowrap font-display text-3xl italic lg:text-4xl">
@@ -86,7 +102,7 @@ export default async function Home() {
             View all candles
           </Link>
         </Reveal>
-        <ul className="no-scroll -mx-5 mt-10 flex snap-x gap-4 overflow-x-auto px-5 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-6 sm:overflow-visible sm:px-0 lg:grid-cols-6">
+        <ul className="no-scroll -mx-5 mt-10 flex snap-x scroll-px-5 gap-4 overflow-x-auto px-5 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-6 sm:overflow-visible sm:px-0 lg:grid-cols-6">
           {topCategories().map((c, i) => {
             return (
               <Reveal as="li" key={c.slug} delay={i * 80} className="w-36 shrink-0 snap-start sm:w-auto">
@@ -131,6 +147,9 @@ export default async function Home() {
         </div>
       </section>
 
+      {/* Compare scents on a 3D candle */}
+      {stage.length > 1 && <CandleStage candles={stage} />}
+
       {/* Active campaign. Between sales there is none and the section is left out. */}
       {campaign.name && campaign.endsAt && (
         <section className="page pt-20 lg:pt-28">
@@ -158,7 +177,7 @@ export default async function Home() {
                 {campaignPicks.map(p => (
                   <div
                     key={p.id}
-                    className="alcove h-48 w-36 overflow-hidden shadow-[0_24px_30px_rgba(46,31,23,0.35)] sm:h-64 sm:w-48 lg:h-72 lg:w-56"
+                    className="alcove photo-depth h-48 w-36 overflow-hidden shadow-[0_24px_30px_rgba(46,31,23,0.35)] sm:h-64 sm:w-48 lg:h-72 lg:w-56"
                   >
                     <ProductPhoto product={p} sizes="224px" />
                   </div>
@@ -264,7 +283,10 @@ export default async function Home() {
       {gift && (
         <section className="page grid grid-cols-1 items-center gap-10 pt-20 md:grid-cols-2 lg:gap-20 lg:pt-28">
           <Reveal>
-            <div className="alcove aspect-square overflow-hidden" style={{ backgroundColor: gift.art.bg }}>
+            <div
+              className="alcove scroll-swing photo-depth aspect-square overflow-hidden"
+              style={{ backgroundColor: gift.art.bg }}
+            >
               <ProductPhoto product={gift} sizes="(min-width: 768px) 50vw, 100vw" />
             </div>
           </Reveal>

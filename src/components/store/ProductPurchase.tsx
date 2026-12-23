@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Heart, Minus, Plus, Share2 } from 'lucide-react'
 import ShareDialog from './ShareDialog'
+import { flyToCart } from '@/lib/fly-to-cart'
 import toast from 'react-hot-toast'
 import clsx from 'clsx'
 import { formatPKR, salePrice } from '@/lib/pricing'
@@ -64,7 +65,10 @@ export default function ProductPurchase({ product }: { product: Product }) {
     if (!add()) return
     // The drawer greets the first item only. After that a toast is enough.
     if (first) dispatch(setDrawer(true))
-    else toast.success(`${product.name}${colour ? `, ${colour},` : ''} added to cart`)
+    else {
+      flyToCart(document.querySelector<HTMLImageElement>('[data-main-photo] img'))
+      toast.success(`${product.name}${colour ? `, ${colour},` : ''} added to cart`)
+    }
   }
 
   const add = () => {

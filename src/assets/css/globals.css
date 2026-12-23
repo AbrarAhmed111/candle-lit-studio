@@ -284,12 +284,11 @@
 /* Scroll reveal, driven by the Reveal component */
 .reveal {
   opacity: 0;
-  transform: translateY(2rem);
-  filter: blur(6px);
+  transform: perspective(1100px) translateY(3rem) rotateX(14deg);
+  transform-origin: 50% 0;
   transition:
     opacity 0.9s var(--ease-out),
-    transform 0.9s var(--ease-out),
-    filter 0.9s var(--ease-out);
+    transform 0.9s var(--ease-out);
   transition-delay: var(--d, 0ms);
   will-change: opacity, transform;
 }
@@ -297,7 +296,6 @@
 .reveal.is-in {
   opacity: 1;
   transform: none;
-  filter: none;
 }
 
 /* Hero headline: each line slides up from behind a mask */
@@ -430,6 +428,126 @@
 
 .glow-breathe {
   animation: breathe 5s ease-in-out infinite;
+}
+
+/* ---------- 3D scroll effects ---------- */
+
+.stage-pin {
+  position: relative;
+}
+
+/* The candle section holds still for this many screens while its scents go by.
+   Not pinned with reduced motion or on very short screens. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 560px) {
+  .stage-track {
+    height: calc(100svh + var(--steps) * 75svh);
+  }
+
+  .stage-pin {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 700px) {
+  .stage-notes {
+    display: none;
+  }
+}
+
+/* Tied to the scroll position itself, forwards and backwards, and run by the
+   browser without JavaScript. Browsers without it keep the plain reveal above. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Everything that enters the page stands up from lying back */
+    .reveal {
+      animation: stand-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 32%;
+    }
+
+    /* The hero tips back and away as the page slides over it */
+    .hero-recede {
+      transform-origin: 50% 100%;
+      animation: hero-recede linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 100svh;
+    }
+
+    /* Photos sit deeper than their frames and drift behind them */
+    .card-media,
+    .photo-depth {
+      view-timeline: --frame block;
+    }
+
+    .card-media img,
+    .photo-depth img {
+      animation: photo-drift linear both;
+      animation-timeline: --frame;
+    }
+
+    /* Large photos turn to face the reader, then turn on past */
+    .scroll-swing {
+      animation: scroll-swing linear both;
+      animation-timeline: view();
+    }
+  }
+}
+
+@keyframes stand-up {
+  from {
+    opacity: 0;
+    transform: perspective(1100px) translateY(5rem) rotateX(32deg) scale(0.92);
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-recede {
+  to {
+    border-radius: 3rem;
+    opacity: 0.55;
+    transform: perspective(1200px) rotateX(16deg) scale(0.86);
+  }
+}
+
+/* translate and scale are separate from transform, which the hover zoom uses */
+@keyframes photo-drift {
+  from {
+    scale: 1.16;
+    translate: 0 -6%;
+  }
+  to {
+    scale: 1.16;
+    translate: 0 6%;
+  }
+}
+
+@keyframes scroll-swing {
+  from {
+    transform: perspective(1100px) rotateY(-30deg) scale(0.9);
+  }
+  45%,
+  60% {
+    transform: perspective(1100px) rotateY(0deg) scale(1);
+  }
+  to {
+    transform: perspective(1100px) rotateY(18deg) scale(0.95);
+  }
+}
+
+/* 3D candle: its light fades out before the edge of the canvas */
+.stage-fade {
+  mask-image:
+    linear-gradient(to right, transparent, #000 16%, #000 84%, transparent),
+    linear-gradient(to bottom, transparent, #000 12%, #000 82%, transparent);
+  mask-composite: intersect;
 }
 
 /* Fragrance ticker */
@@ -572,15 +690,16 @@
   background-size: 100% 1px;
 }
 
-/* Product card lift */
+/* Product card: lifts and leans towards the mouse through --rx and --ry */
 .card-media {
+  transform: perspective(900px);
   transition:
-    transform 0.6s var(--ease-out),
+    transform 0.35s var(--ease-out),
     box-shadow 0.6s var(--ease-out);
 }
 
 .group:hover .card-media {
-  transform: translateY(-6px);
+  transform: perspective(900px) translateY(-6px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   box-shadow: 0 28px 50px -28px rgba(46, 31, 23, 0.55);
 }
 
@@ -592,7 +711,6 @@ details[open] > summary + * {
   .reveal {
     opacity: 1;
     transform: none;
-    filter: none;
     transition: none;
   }
 
