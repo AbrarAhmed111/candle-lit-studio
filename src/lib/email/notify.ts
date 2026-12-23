@@ -1,6 +1,6 @@
 import { createServiceClient } from '@/lib/supabase/server'
 import { isSupabaseConfigured, siteUrl } from '@/lib/supabase/config'
-import { formatPKR } from '@/lib/pricing'
+import { formatPKR, todayInPakistan } from '@/lib/pricing'
 import { deliver, emailConfigured, fromAddress } from './mailer'
 import { orderDetails, renderEmail, type EmailValues } from './render'
 
@@ -42,6 +42,8 @@ type SendOptions = {
   dedupeKey?: string
   unsubscribeUrl?: string
   button?: { label: string; href: string }
+  /** Adds the mail app's own Unsubscribe button. It posts to this address. */
+  oneClickUnsubscribeUrl?: string
   /** Use this wording instead of the saved template (newsletters) */
   override?: { subject: string; body: string }
 }
@@ -82,6 +84,12 @@ export async function sendTemplate(db: Db, store: Awaited<ReturnType<typeof load
     replyTo: store.email || undefined,
     to,
     ...email,
+    headers: options.oneClickUnsubscribeUrl
+      ? {
+          'List-Unsubscribe': `<${options.oneClickUnsubscribeUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        }
+      : undefined,
   })
   await db.from('email_log').insert({
     template_id: templateId,
@@ -295,7 +303,7 @@ async function notifyLowStock(db: Db, store: Awaited<ReturnType<typeof loadStore
     .select('id, label, stock, products(name)')
     .in('id', variantIds)
     .lte('stock', store.lowStock)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInPakistan()
   await Promise.allSettled(
     (data ?? []).map((v: any) =>
       sendTemplate(db, store, {

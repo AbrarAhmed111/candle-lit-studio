@@ -1,16 +1,30 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import Breadcrumbs from '@/components/store/Breadcrumbs'
+import JsonLd from '@/components/store/JsonLd'
 import { faqs } from '@/data/store'
+import { loadCatalog } from '@/lib/catalog/server'
 
 export const metadata: Metadata = {
   title: 'Questions and answers',
   description: 'Payment, delivery, tracking, returns and candle questions, answered.',
+  alternates: { canonical: '/faq' },
 }
 
-export default function FaqPage() {
+export default async function FaqPage() {
+  await loadCatalog()
   return (
     <div className="page pt-8 lg:pt-12">
+      <JsonLd
+        data={{
+          '@type': 'FAQPage',
+          mainEntity: faqs.map(f => ({
+            '@type': 'Question',
+            name: f.q,
+            acceptedAnswer: { '@type': 'Answer', text: f.a },
+          })),
+        }}
+      />
       <Breadcrumbs items={[{ label: 'Questions and answers' }]} />
       <div className="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-20">
         <div>

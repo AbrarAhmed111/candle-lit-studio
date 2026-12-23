@@ -1,19 +1,21 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import ProductPhoto from '@/components/store/ProductPhoto'
-import { getProduct } from '@/data/products'
+import { getProduct, products } from '@/data/products'
 import { loadCatalog } from '@/lib/catalog/server'
 import { about } from '@/data/content'
 
 export const metadata: Metadata = {
   title: 'Our story',
   description: 'How Candle Lit Studio began on a kitchen stove in Quetta, and why every candle is still made by hand.',
+  alternates: { canonical: '/about' },
 }
 
 export default async function AboutPage() {
   await loadCatalog()
-  const rose = getProduct('desi-gulab')!
-  const oud = getProduct('oud-majlis')!
+  // The owner can archive or rename either candle, so each has a stand-in
+  const rose = getProduct('desi-gulab') ?? products[0]
+  const oud = getProduct('oud-majlis') ?? products[1]
 
   return (
     <>
@@ -32,10 +34,10 @@ export default async function AboutPage() {
           </div>
           <div className="flex items-end justify-center gap-4">
             <div className="alcove h-60 w-44 overflow-hidden lg:h-80 lg:w-60">
-              <ProductPhoto product={rose} sizes="240px" eager />
+              {rose && <ProductPhoto product={rose} sizes="240px" eager />}
             </div>
             <div className="alcove h-48 w-36 overflow-hidden lg:h-64 lg:w-48">
-              <ProductPhoto product={oud} sizes="192px" eager />
+              {oud && <ProductPhoto product={oud} sizes="192px" eager />}
             </div>
           </div>
         </div>

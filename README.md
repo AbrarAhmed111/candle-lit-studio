@@ -156,10 +156,10 @@ The site is built for Vercel.
 | `npm run db:seed`  | Rebuild `supabase/seed.sql` from the demo data     |
 | `npm run db:types` | Generate TypeScript types from the linked database |
 
-The tests cover pricing, WhatsApp messages and links, coupon checks, emails, PDF invoices and every database rule:
-WhatsApp inquiries, finance records, the retired checkout staying closed, coupon abuse (reuse, per-customer limits,
-phone number tricks, cancelled orders), stock, colours, cancellations and access. Database tests run the real migrations
-in an in-memory Postgres, so they need no Supabase project.
+The tests cover pricing, storefront pages, WhatsApp messages and links, coupon checks, emails, PDF invoices and every
+database rule: WhatsApp inquiries, finance records, the retired checkout staying closed, coupon abuse (reuse,
+per-customer limits, phone number tricks, cancelled orders), stock, colours, cancellations and access. Database tests
+run the real migrations in an in-memory Postgres, so they need no Supabase project.
 
 ## Project structure
 

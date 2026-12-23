@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { BadgeCheck } from 'lucide-react'
+import JsonLd from '@/components/store/JsonLd'
 import Breadcrumbs from '@/components/store/Breadcrumbs'
 import ProductCard from '@/components/store/ProductCard'
 import Reveal from '@/components/store/Reveal'
@@ -9,10 +10,11 @@ import ProductPurchase from '@/components/store/ProductPurchase'
 import RecentlyViewed from '@/components/store/RecentlyViewed'
 import Stars from '@/components/store/Stars'
 import { getCategory, getProduct, getReviews, products } from '@/data/products'
-import { careSteps, safetyNotes } from '@/data/store'
+import { careSteps, safetyNotes, store } from '@/data/store'
 import { photoUrl } from '@/components/store/ProductPhoto'
 import { formatDate, fromPrice, totalStock } from '@/lib/pricing'
 import { loadCatalog } from '@/lib/catalog/server'
+import { siteUrl } from '@/lib/supabase/config'
 import ReviewForm from '@/components/store/ReviewForm'
 import ReviewReport from '@/components/store/ReviewReport'
 
@@ -27,22 +29,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   await loadCatalog()
   const product = getProduct((await params).slug)
   if (!product) return {}
+  // A candle saved without photos falls back to the store's own preview picture
+  const photo = product.images[0] ? photoUrl(product.images[0], 1200) : '/opengraph-image.jpg'
   return {
     title: `${product.name}, ${product.tagline.toLowerCase()}`,
     description: product.description,
     alternates: { canonical: `/products/${product.slug}` },
     // Link previews on WhatsApp, Facebook and others show the name and photo
     openGraph: {
-      title: `${product.name} | Candle Lit Studio`,
+      title: `${product.name} | ${store.name}`,
       description: product.tagline,
       url: `/products/${product.slug}`,
-      images: [{ url: photoUrl(product.images[0], 1200), alt: `${product.name} candle` }],
+      images: [{ url: photo, alt: `${product.name} candle` }],
     },
     twitter: {
       card: 'summary_large_image',
       title: product.name,
       description: product.tagline,
-      images: [photoUrl(product.images[0], 1200)],
+      images: [photo],
     },
   }
 }
@@ -87,21 +91,27 @@ export default async function ProductPage({ params }: Props) {
     ['SKU', product.variants.map(v => v.sku).join(', ')],
   ].filter(([, value]) => value) as [string, string][]
 
+  const reviewed = product.reviewCount > 0
+  const reviewWord = product.reviewCount === 1 ? 'review' : 'reviews'
+
   const jsonLd = {
-    '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
     description: product.description,
     image: product.images.map(id => photoUrl(id, 1200)),
     sku: product.variants[0].sku,
-    brand: { '@type': 'Brand', name: 'Candle Lit Studio' },
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: product.rating,
-      reviewCount: product.reviewCount,
-    },
+    brand: { '@type': 'Brand', name: store.name },
+    // Search engines reject a rating that no review backs up
+    ...(reviewed && {
+      aggregateRating: {
+        '@type': 'AggregateRating',
+        ratingValue: product.rating,
+        reviewCount: product.reviewCount,
+      },
+    }),
     offers: {
       '@type': 'Offer',
+      url: `${siteUrl}/products/${product.slug}`,
       priceCurrency: 'PKR',
       price: fromPrice(product).sale,
       availability: totalStock(product) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
@@ -110,7 +120,7 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <div className="page pt-8 lg:pt-12">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <JsonLd data={jsonLd} />
       <Breadcrumbs
         items={[
           { label: 'All candles', href: '/shop' },
@@ -126,8 +136,14 @@ export default async function ProductPage({ params }: Props) {
           <h1 className="text-5xl lg:text-6xl">{product.name}</h1>
           <p className="mt-3 font-display text-2xl italic text-umber">{product.tagline}</p>
           <a href="#reviews" className="mt-4 inline-flex items-center gap-2 text-sm text-umber hover:text-caramel">
-            <Stars rating={product.rating} />
-            {product.rating} from {product.reviewCount} reviews
+            {reviewed ? (
+              <>
+                <Stars rating={product.rating} />
+                {product.rating} from {product.reviewCount} {reviewWord}
+              </>
+            ) : (
+              'No reviews yet. Be the first.'
+            )}
           </a>
 
           <div className="mt-7">
@@ -191,11 +207,19 @@ export default async function ProductPage({ params }: Props) {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[18rem_1fr] lg:gap-20">
           <div>
             <h2 className="text-4xl">Reviews</h2>
-            <p className="mt-5 font-display text-6xl">{product.rating}</p>
-            <div className="mt-2">
-              <Stars rating={product.rating} size={18} />
-            </div>
-            <p className="mt-2 text-sm text-umber">Based on {product.reviewCount} reviews</p>
+            {reviewed ? (
+              <>
+                <p className="mt-5 font-display text-6xl">{product.rating}</p>
+                <div className="mt-2">
+                  <Stars rating={product.rating} size={18} />
+                </div>
+                <p className="mt-2 text-sm text-umber">
+                  Based on {product.reviewCount} {reviewWord}
+                </p>
+              </>
+            ) : (
+              <p className="mt-5 text-umber">Nobody has reviewed {product.name} yet.</p>
+            )}
             <p className="mt-6 text-sm text-umber">Bought it? Tell other customers what you think.</p>
             <ReviewForm productId={product.id} productName={product.name} />
           </div>

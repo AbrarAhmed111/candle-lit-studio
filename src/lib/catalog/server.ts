@@ -2,6 +2,7 @@ import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { createPublicClient } from '@/lib/supabase/server'
+import { todayInPakistan } from '@/lib/pricing'
 import { toCategory, toProduct, toReview } from '@/lib/supabase/mappers'
 import { hydrateCatalog, type CatalogSnapshot } from './hydrate'
 
@@ -28,7 +29,7 @@ const fetchCatalog = unstable_cache(
     const failed = [products, categories, reviews, settings, couriers, campaigns, rates, content].find(r => r.error)
     if (failed?.error) throw new Error(`Catalogue could not load: ${failed.error.message}`)
 
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayInPakistan()
     const running = (campaigns.data ?? []).find(c => c.starts_at <= today && c.ends_at >= today)
     const s = settings.data!
 

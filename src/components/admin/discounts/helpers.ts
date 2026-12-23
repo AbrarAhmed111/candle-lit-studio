@@ -1,9 +1,9 @@
-import { formatPKR } from '@/lib/pricing'
+import { formatPKR, todayInPakistan } from '@/lib/pricing'
 import type { Coupon } from '@/types'
 
 /** Plain words for the discount screens */
 
-export const today = () => new Date().toISOString().slice(0, 10)
+export const today = () => todayInPakistan()
 
 export const describe = (c: Coupon) =>
   c.type === 'free_shipping'

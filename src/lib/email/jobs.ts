@@ -78,6 +78,7 @@ export async function sendNewsletterTo(
           override: { subject: draft.subject, body: draft.body },
           dedupeKey: `newsletter:${draft.id}:${sub.email}`,
           unsubscribeUrl: `${siteUrl}/unsubscribe?token=${sub.unsubscribe_token}`,
+          oneClickUnsubscribeUrl: `${siteUrl}/api/unsubscribe?token=${sub.unsubscribe_token}`,
           button: { label: 'Visit the shop', href: `${siteUrl}/shop` },
         }),
       ),

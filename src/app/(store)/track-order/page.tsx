@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: 'Track order',
   description:
     'Find the tracking ID in your dispatch email, then follow your parcel on the courier’s official website.',
+  alternates: { canonical: '/track-order' },
 }
 
 const steps = [

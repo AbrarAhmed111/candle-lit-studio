@@ -2,13 +2,16 @@ import type { Metadata } from 'next'
 import Breadcrumbs from '@/components/store/Breadcrumbs'
 import CandleArt from '@/components/store/CandleArt'
 import { careSteps, safetyNotes } from '@/data/store'
+import { loadCatalog } from '@/lib/catalog/server'
 
 export const metadata: Metadata = {
   title: 'Candle care',
   description: 'Four habits that make a candle burn cleaner and last longer.',
+  alternates: { canonical: '/candle-care' },
 }
 
-export default function CandleCarePage() {
+export default async function CandleCarePage() {
+  await loadCatalog()
   return (
     <div className="page pt-8 lg:pt-12">
       <Breadcrumbs items={[{ label: 'Candle care' }]} />

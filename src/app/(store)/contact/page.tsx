@@ -8,6 +8,7 @@ import { loadCatalog } from '@/lib/catalog/server'
 export const metadata: Metadata = {
   title: 'Contact us',
   description: 'Message Candle Lit Studio on WhatsApp, by phone or by email.',
+  alternates: { canonical: '/contact' },
 }
 
 export default async function ContactPage() {

@@ -4,17 +4,26 @@ import { notFound } from 'next/navigation'
 import clsx from 'clsx'
 import Breadcrumbs from '@/components/store/Breadcrumbs'
 import { policies } from '@/data/store'
+import { loadCatalog } from '@/lib/catalog/server'
 
 type Props = { params: Promise<{ slug: string }> }
 
-export const generateStaticParams = () => Object.keys(policies).map(slug => ({ slug }))
+export const generateStaticParams = async () => {
+  await loadCatalog()
+  return Object.keys(policies).map(slug => ({ slug }))
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const policy = policies[(await params).slug]
-  return policy ? { title: policy.title, description: policy.intro } : {}
+  await loadCatalog()
+  const { slug } = await params
+  const policy = policies[slug]
+  return policy
+    ? { title: policy.title, description: policy.intro, alternates: { canonical: `/policies/${slug}` } }
+    : {}
 }
 
 export default async function PolicyPage({ params }: Props) {
+  await loadCatalog()
   const { slug } = await params
   const policy = policies[slug]
   if (!policy) notFound()

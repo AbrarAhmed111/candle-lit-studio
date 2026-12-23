@@ -156,6 +156,9 @@ export const formatDate = (iso: string) =>
     timeZone: 'Asia/Karachi',
   })
 
+/** Today's date in Pakistan as YYYY-MM-DD. The UTC date is still yesterday until 5 am there. */
+export const todayInPakistan = (now = new Date()) => now.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })
+
 /** Accepts 03XXXXXXXXX, +923XXXXXXXXX and 923XXXXXXXXX. Returns 03XXXXXXXXX or null. */
 export const normalisePkMobile = (input: string) => {
   const digits = input.replace(/[\s\-()]/g, '')

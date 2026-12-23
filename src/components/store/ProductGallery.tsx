@@ -26,6 +26,17 @@ export default function ProductGallery({ product }: { product: Product }) {
     setZoomed(true)
   }
 
+  // Saved without photos: a plain panel in the candle's colour, with nothing to open
+  if (count === 0)
+    return (
+      <div
+        className="alcove grid aspect-[4/5] w-full place-items-center lg:sticky lg:top-36"
+        style={{ backgroundColor: product.art.bg }}
+      >
+        <p className="rounded-full bg-linen/90 px-4 py-2 text-sm text-umber">Photos coming soon</p>
+      </div>
+    )
+
   return (
     <div className="lg:sticky lg:top-36">
       <button

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowUpRight, Flame, Leaf, MessageCircle } from 'lucide-react'
 import ProductPhoto from '@/components/store/ProductPhoto'
@@ -8,10 +9,13 @@ import ProductCard from '@/components/store/ProductCard'
 import RecentlyViewed from '@/components/store/RecentlyViewed'
 import Reveal from '@/components/store/Reveal'
 import Stars from '@/components/store/Stars'
-import { getProduct, products, testimonials, topCategories } from '@/data/products'
+import { getProduct, products, productsInCategory, testimonials, topCategories } from '@/data/products'
 import CategoryPicture, { categoryTint } from '@/components/store/CategoryPicture'
-import { campaign } from '@/data/store'
-import { formatDate, formatPKR, salePrice } from '@/lib/pricing'
+import JsonLd from '@/components/store/JsonLd'
+import { social } from '@/data/content'
+import { campaign, store } from '@/data/store'
+import { siteUrl } from '@/lib/supabase/config'
+import { formatDate, formatPKR, fromPrice } from '@/lib/pricing'
 import { loadCatalog } from '@/lib/catalog/server'
 
 const fragrances = [
@@ -27,15 +31,38 @@ const fragrances = [
   'Saffron',
 ]
 
+export const metadata: Metadata = { alternates: { canonical: '/' } }
+
 export default async function Home() {
   await loadCatalog()
   const bestSellers = [...products].sort((a, b) => b.sold - a.sold).slice(0, 4)
   const newArrivals = [...products].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4)
-  const trio = getProduct('the-evening-trio')!
-  const rose = getProduct('desi-gulab')!
+  // The owner can archive or rename any candle, so every pick has a stand-in
+  const gift = getProduct('the-evening-trio') ?? productsInCategory('gift-sets')[0]
+  const giftPrice = gift && fromPrice(gift)
+  const rose = getProduct('desi-gulab') ?? bestSellers[0]
+  const onSale = products.filter(p => p.discountPercent)
+  const campaignPicks = [
+    ...new Set([getProduct('chai-and-cardamom'), getProduct('kinnow-grove'), ...onSale, ...bestSellers]),
+  ]
+    .filter(p => p !== undefined)
+    .slice(0, 2)
 
   return (
     <>
+      <JsonLd
+        data={{
+          '@type': 'Store',
+          name: store.name,
+          url: siteUrl,
+          image: `${siteUrl}/opengraph-image.jpg`,
+          telephone: store.phone,
+          email: store.email,
+          address: store.address,
+          currenciesAccepted: 'PKR',
+          sameAs: [social.instagram, social.facebook, social.tiktok].filter(Boolean),
+        }}
+      />
       {/* Hero slider */}
       <HeroSlider />
 
@@ -104,44 +131,43 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* Active campaign */}
-      <section className="page pt-20 lg:pt-28">
-        <Reveal>
-          <div className="relative grid grid-cols-1 overflow-hidden rounded-[2rem] bg-caramel text-ivory md:grid-cols-[1.3fr_1fr]">
-            <div
-              aria-hidden
-              className="glow-breathe pointer-events-none absolute -right-24 -top-24 h-[34rem] w-[34rem] rounded-full"
-              style={{
-                background: 'radial-gradient(closest-side, rgba(255,217,138,0.55), rgba(255,217,138,0) 70%)',
-              }}
-            />
-            <div className="relative p-8 sm:p-12 lg:p-16">
-              <h2 className="text-5xl italic lg:text-7xl">{campaign.name}</h2>
-              <p className="mt-4 max-w-md text-lg text-ivory/90">{campaign.description}</p>
-              <div className="mt-7">
-                <Countdown endsAt={campaign.endsAt} />
-                <p className="mt-3 text-sm text-ivory/75">Ends {formatDate(campaign.endsAt)}</p>
+      {/* Active campaign. Between sales there is none and the section is left out. */}
+      {campaign.name && campaign.endsAt && (
+        <section className="page pt-20 lg:pt-28">
+          <Reveal>
+            <div className="relative grid grid-cols-1 overflow-hidden rounded-[2rem] bg-caramel text-ivory md:grid-cols-[1.3fr_1fr]">
+              <div
+                aria-hidden
+                className="glow-breathe pointer-events-none absolute -right-24 -top-24 h-[34rem] w-[34rem] rounded-full"
+                style={{
+                  background: 'radial-gradient(closest-side, rgba(255,217,138,0.55), rgba(255,217,138,0) 70%)',
+                }}
+              />
+              <div className="relative p-8 sm:p-12 lg:p-16">
+                <h2 className="text-5xl italic lg:text-7xl">{campaign.name}</h2>
+                <p className="mt-4 max-w-md text-lg text-ivory/90">{campaign.description}</p>
+                <div className="mt-7">
+                  <Countdown endsAt={campaign.endsAt} />
+                  <p className="mt-3 text-sm text-ivory/75">Ends {formatDate(campaign.endsAt)}</p>
+                </div>
+                <Link href="/shop?sale=1" className="btn-light mt-8">
+                  Shop the sale <ArrowUpRight size={17} />
+                </Link>
               </div>
-              <Link href="/shop?sale=1" className="btn-light mt-8">
-                Shop the sale <ArrowUpRight size={17} />
-              </Link>
-            </div>
-            <div className="relative flex items-end justify-center gap-4 px-6 pt-4">
-              {['chai-and-cardamom', 'kinnow-grove'].map(slug => {
-                const p = getProduct(slug)!
-                return (
+              <div className="relative flex items-end justify-center gap-4 px-6 pt-4">
+                {campaignPicks.map(p => (
                   <div
-                    key={slug}
+                    key={p.id}
                     className="alcove h-48 w-36 overflow-hidden shadow-[0_24px_30px_rgba(46,31,23,0.35)] sm:h-64 sm:w-48 lg:h-72 lg:w-56"
                   >
                     <ProductPhoto product={p} sizes="224px" />
                   </div>
-                )
-              })}
+                ))}
+              </div>
             </div>
-          </div>
-        </Reveal>
-      </section>
+          </Reveal>
+        </section>
+      )}
 
       {/* New arrivals */}
       <section className="page pt-20 lg:pt-28">
@@ -187,12 +213,14 @@ export default async function Home() {
           </Reveal>
 
           <Reveal delay={120} className="group flex flex-col justify-between overflow-hidden rounded-[2rem] p-8">
-            <div className="-m-8 mb-0 h-60 overflow-hidden" style={{ backgroundColor: rose.art.bg }}>
-              <ProductPhoto
-                product={rose}
-                sizes="(min-width: 1024px) 33vw, 100vw"
-                className="transition-transform duration-700 ease-out group-hover:scale-105"
-              />
+            <div className="-m-8 mb-0 h-60 overflow-hidden" style={{ backgroundColor: rose?.art.bg ?? '#EADFCB' }}>
+              {rose && (
+                <ProductPhoto
+                  product={rose}
+                  sizes="(min-width: 1024px) 33vw, 100vw"
+                  className="transition-transform duration-700 ease-out group-hover:scale-105"
+                />
+              )}
             </div>
             <div className="-mx-8 -mb-8 bg-wax p-8">
               <h3 className="text-2xl">Scents with a memory</h3>
@@ -233,31 +261,33 @@ export default async function Home() {
       </section>
 
       {/* Gift feature */}
-      <section className="page grid grid-cols-1 items-center gap-10 pt-20 md:grid-cols-2 lg:gap-20 lg:pt-28">
-        <Reveal>
-          <div className="alcove aspect-square overflow-hidden" style={{ backgroundColor: trio.art.bg }}>
-            <ProductPhoto product={trio} sizes="(min-width: 768px) 50vw, 100vw" />
-          </div>
-        </Reveal>
-        <Reveal delay={150}>
-          <h2 className="text-4xl lg:text-6xl">The gift that actually gets used</h2>
-          <p className="mt-5 max-w-md text-lg text-umber">
-            {trio.description} Tell us your note on WhatsApp and we will write it by hand.
-          </p>
-          <p className="mt-5 text-lg">
-            <span className="font-medium">{formatPKR(salePrice(trio, trio.variants[0]))}</span>{' '}
-            <s className="text-umber">{formatPKR(trio.variants[0].price)}</s>
-          </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Link href={`/products/${trio.slug}`} className="btn-primary">
-              View {trio.name}
-            </Link>
-            <Link href="/collections/gift-sets" className="btn-outline">
-              All gift sets
-            </Link>
-          </div>
-        </Reveal>
-      </section>
+      {gift && (
+        <section className="page grid grid-cols-1 items-center gap-10 pt-20 md:grid-cols-2 lg:gap-20 lg:pt-28">
+          <Reveal>
+            <div className="alcove aspect-square overflow-hidden" style={{ backgroundColor: gift.art.bg }}>
+              <ProductPhoto product={gift} sizes="(min-width: 768px) 50vw, 100vw" />
+            </div>
+          </Reveal>
+          <Reveal delay={150}>
+            <h2 className="text-4xl lg:text-6xl">The gift that actually gets used</h2>
+            <p className="mt-5 max-w-md text-lg text-umber">
+              {gift.description} Tell us your note on WhatsApp and we will write it by hand.
+            </p>
+            <p className="mt-5 text-lg">
+              <span className="font-medium">{formatPKR(giftPrice!.sale)}</span>{' '}
+              {giftPrice!.sale < giftPrice!.original && <s className="text-umber">{formatPKR(giftPrice!.original)}</s>}
+            </p>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link href={`/products/${gift.slug}`} className="btn-primary">
+                View {gift.name}
+              </Link>
+              <Link href="/collections/gift-sets" className="btn-outline">
+                All gift sets
+              </Link>
+            </div>
+          </Reveal>
+        </section>
+      )}
 
       {/* Testimonials */}
       <section className="page pt-20 lg:pt-28">

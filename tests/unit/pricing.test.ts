@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkCoupon, computeTotals, deliveryFor, formatPKR, normalisePkMobile, salePrice } from '@/lib/pricing'
+import {
+  checkCoupon,
+  computeTotals,
+  deliveryFor,
+  formatPKR,
+  normalisePkMobile,
+  salePrice,
+  todayInPakistan,
+} from '@/lib/pricing'
 import { getProductById } from '@/data/products'
 import { coupons, shippingRates, store } from '@/data/store'
 
@@ -19,6 +27,11 @@ describe('prices', () => {
 
   it('keeps Rs. and the amount on one line', () => {
     expect(formatPKR(1850)).toBe('Rs. 1,850')
+  })
+
+  it('changes the date at midnight in Pakistan, not in UTC', () => {
+    expect(todayInPakistan(new Date('2026-11-10T18:59:00Z'))).toBe('2026-11-10')
+    expect(todayInPakistan(new Date('2026-11-10T19:00:00Z'))).toBe('2026-11-11')
   })
 
   it('accepts Pakistani mobile numbers in every common form', () => {

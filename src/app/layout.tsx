@@ -7,7 +7,7 @@ import Providers from '@/store/Providers'
 import { loadCatalog } from '@/lib/catalog/server'
 import { seo } from '@/data/content'
 import { store } from '@/data/store'
-import { supabaseUrl } from '@/lib/supabase/config'
+import { siteUrl, supabaseUrl } from '@/lib/supabase/config'
 
 const display = Bodoni_Moda({
   subsets: ['latin'],
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   await loadCatalog()
   return {
     // Set NEXT_PUBLIC_SITE_URL to the live domain so shared links resolve
-    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
+    metadataBase: new URL(siteUrl),
     title: {
       default: seo.title,
       template: `%s | ${store.name}`,

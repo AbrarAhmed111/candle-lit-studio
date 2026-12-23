@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { SlidersHorizontal, X } from 'lucide-react'
 import clsx from 'clsx'
 import ProductCard from './ProductCard'
@@ -36,6 +36,7 @@ type Props = {
 }
 
 export default function Catalogue({ fixedCategory }: Props) {
+  const router = useRouter()
   const params = useSearchParams()
   const q = params.get('q')?.trim() ?? ''
 
@@ -56,6 +57,22 @@ export default function Catalogue({ fixedCategory }: Props) {
   }, [params])
 
   useEffect(() => setShown(PAGE_SIZE), [category, family, band, inStock, onSale, sort, q])
+
+  // The mobile filter sheet: Escape closes it and the page behind stays still
+  const sheet = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!filtersOpen) return
+    const opener = document.activeElement
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setFiltersOpen(false)
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    sheet.current?.focus({ preventScroll: true })
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+      if (opener instanceof HTMLElement) opener.focus()
+    }
+  }, [filtersOpen])
 
   // Infinite scroll: load the next page when the sentinel nears the viewport
   const sentinel = useRef<HTMLDivElement>(null)
@@ -221,11 +238,22 @@ export default function Catalogue({ fixedCategory }: Props) {
                 ? 'Try a shorter search, like “rose” or “oud”, or remove a filter.'
                 : 'Remove a filter to see more of the collection.'}
             </p>
-            {activeCount > 0 && (
-              <button type="button" onClick={clearAll} className="btn-outline mt-6">
-                Clear all filters
-              </button>
-            )}
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              {activeCount > 0 && (
+                <button type="button" onClick={clearAll} className="btn-outline">
+                  Clear all filters
+                </button>
+              )}
+              {q && (
+                <button
+                  type="button"
+                  onClick={() => router.push(fixedCategory ? `/collections/${fixedCategory}` : '/shop')}
+                  className="btn-outline"
+                >
+                  Clear search
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -257,7 +285,11 @@ export default function Catalogue({ fixedCategory }: Props) {
             className="overlay-in absolute inset-0 bg-soot/55 backdrop-blur-[2px]"
             onClick={() => setFiltersOpen(false)}
           />
-          <div className="absolute inset-x-0 bottom-0 sheet-up flex max-h-[85vh] flex-col rounded-t-[2rem] bg-ivory">
+          <div
+            ref={sheet}
+            tabIndex={-1}
+            className="sheet-up absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col rounded-t-[2rem] bg-ivory focus:outline-none"
+          >
             <div className="flex items-center justify-between border-b border-hairline px-5 py-3">
               <h2 className="font-sans text-base font-semibold tracking-normal">Filters</h2>
               <button

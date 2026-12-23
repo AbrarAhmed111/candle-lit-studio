@@ -76,7 +76,7 @@ export default function ProductCard({ product }: { product: Product }) {
         </Link>
 
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-1.5">
-          {product.discountPercent && !soldOut && (
+          {!!product.discountPercent && !soldOut && (
             <span className="rounded-xl bg-espresso px-2 py-1 text-xs font-medium text-ivory">
               {product.discountPercent}% off
             </span>

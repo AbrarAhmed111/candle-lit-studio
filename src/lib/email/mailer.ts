@@ -32,7 +32,15 @@ const transport = () => {
   return transporter
 }
 
-export type Mail = { to: string; subject: string; html: string; text: string; from: string; replyTo?: string }
+export type Mail = {
+  to: string
+  subject: string
+  html: string
+  text: string
+  from: string
+  replyTo?: string
+  headers?: Record<string, string>
+}
 
 /** Sends one email, trying twice. Resolves with the error text instead of throwing. */
 export async function deliver(
