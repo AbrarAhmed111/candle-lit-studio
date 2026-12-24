@@ -50,7 +50,8 @@ const tone = { sent: 'bg-sage/15 text-sage', failed: 'bg-wine/10 text-wine', ski
 export default function EmailLog({ overview, reload }: { overview: EmailOverview | null; reload: () => void }) {
   const { templates } = useAdmin()
   const [failedOnly, setFailedOnly] = useState(false)
-  const name = (id: string) => (id === 'newsletter' ? 'Newsletter' : (templates.find(t => t.id === id)?.name ?? id))
+  const own: Record<string, string> = { newsletter: 'Newsletter', reply: 'Reply to a message' }
+  const name = (id: string) => own[id] ?? templates.find(t => t.id === id)?.name ?? id
   const shown = (overview?.log ?? []).filter(e => !failedOnly || e.status === 'failed')
 
   return (
@@ -79,7 +80,10 @@ export default function EmailLog({ overview, reload }: { overview: EmailOverview
       </div>
       <div className={`${card} relative mt-4 overflow-x-auto`}>
         {shown.length === 0 ? (
-          <Empty title="Nothing sent yet" text="Order, welcome and alert emails appear here once they go out." />
+          <Empty
+            title="Nothing sent yet"
+            text="Order, welcome and alert emails, and your replies, appear here once they go out."
+          />
         ) : (
           <table className="w-full min-w-[46rem] text-[0.95rem]">
             <thead className="border-b border-hairline bg-wax/50">

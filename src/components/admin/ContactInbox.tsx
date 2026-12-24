@@ -1,17 +1,25 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Mail, Phone } from 'lucide-react'
 import { FaWhatsapp } from 'react-icons/fa'
 import clsx from 'clsx'
-import { useAdmin } from './AdminData'
+import { useAdmin, type ContactMessage } from './AdminData'
+import MessageReply, { type ReplyDraft } from './MessageReply'
 import { card, dateTime, done, Empty, whatsappLink } from './ui'
+import Modal from '@/components/store/Modal'
+import { replyAddress } from '@/lib/email/reply'
 import { normalisePkMobile } from '@/lib/pricing'
 
 /** Messages customers sent through the Contact page */
-export default function ContactInbox() {
+export default function ContactInbox({ onReplyTried }: { onReplyTried?: () => void }) {
   const { inbox, setShop } = useAdmin()
   const [showHandled, setShowHandled] = useState(false)
+  // Kept while the window closes, so its text does not vanish during the animation
+  const [replyTo, setReplyTo] = useState<ContactMessage | null>(null)
+  const [replying, setReplying] = useState(false)
+  // Unsent replies, so closing the window by mistake loses nothing
+  const drafts = useRef<Record<string, ReplyDraft>>({})
   const waiting = inbox.filter(m => !m.handled)
   const shown = showHandled ? inbox : waiting
 
@@ -50,7 +58,7 @@ export default function ContactInbox() {
           <ul className="divide-y divide-hairline">
             {shown.map(m => {
               const phone = normalisePkMobile(m.contact)
-              const email = /@/.test(m.contact) ? m.contact : null
+              const email = replyAddress(m.contact)
               return (
                 <li key={m.id} className={clsx('p-5 sm:p-6', m.handled && 'text-umber')}>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -80,9 +88,16 @@ export default function ContactInbox() {
                       </>
                     )}
                     {email && (
-                      <a href={`mailto:${email}`} className="btn-outline min-h-10 px-4 text-sm">
-                        <Mail size={15} /> Email
-                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyTo(m)
+                          setReplying(true)
+                        }}
+                        className="btn-outline min-h-10 px-4 text-sm"
+                      >
+                        <Mail size={15} /> Reply by email
+                      </button>
                     )}
                     <button
                       type="button"
@@ -98,6 +113,31 @@ export default function ContactInbox() {
           </ul>
         )}
       </div>
+
+      <Modal
+        open={replying}
+        onClose={() => setReplying(false)}
+        label="Reply by email"
+        className="max-w-xl rounded-[2rem] bg-ivory shadow-2xl"
+        bodyClassName="p-6 sm:p-8"
+      >
+        {replyTo && (
+          <MessageReply
+            key={replyTo.id}
+            message={replyTo}
+            address={replyAddress(replyTo.contact) ?? ''}
+            draft={drafts.current[replyTo.id]}
+            onDraft={draft => {
+              drafts.current[replyTo.id] = draft
+            }}
+            onTried={onReplyTried}
+            onSent={() => {
+              delete drafts.current[replyTo.id]
+              setReplying(false)
+            }}
+          />
+        )}
+      </Modal>
     </section>
   )
 }

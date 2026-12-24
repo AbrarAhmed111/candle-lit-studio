@@ -40,12 +40,12 @@ export default function AdminMessagesPage() {
       />
       <HowItWorks id="messages">
         <p>
-          The <strong>Inbox</strong> holds messages from the Contact page. Reply by WhatsApp, call or email, then mark
-          them answered.
+          The <strong>Inbox</strong> holds messages from the Contact page. Reply by email right here, which also marks
+          the message as answered, or use WhatsApp or a call.
         </p>
         <p>Below are the automatic emails. Switch each one on or off and change its wording.</p>
       </HowItWorks>
-      <ContactInbox />
+      <ContactInbox onReplyTried={email.reload} />
 
       <h2 className="mt-14 text-3xl">Automatic emails</h2>
       <EmailStatus live={email.live} overview={email.overview} />
