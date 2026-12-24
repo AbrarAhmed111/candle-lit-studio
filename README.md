@@ -11,8 +11,6 @@ hand, optional finance records and website text. No technical knowledge is neede
 
 ### Storefront
 
-- **3D candle** on the homepage: it turns from one scent to the next as the page scrolls. Tap to blow it out. It loads
-  only when it comes near the screen, and a drawn candle stands in where 3D is not available or the visitor saves data.
 - Shop with filters, collections, product pages with photos, sizes, colours, reviews and stock.
 - Products can come in several colours. The customer picks one with colour swatches, and the colour follows the item
   through the cart, the order, emails and invoices.
@@ -49,7 +47,6 @@ hand, optional finance records and website text. No technical knowledge is neede
 | Framework             | Next.js 15 (App Router), React 18, TypeScript                                 |
 | Styling               | Tailwind CSS                                                                  |
 | State                 | Redux Toolkit (cart, wishlist)                                                |
-| 3D                    | three.js, loaded only for the homepage candle                                 |
 | Database, auth, files | Supabase: Postgres with row level security, Google and email sign-in, storage |
 | Email                 | Nodemailer over any SMTP account                                              |
 | Scheduled jobs        | Vercel Cron                                                                   |

@@ -7,7 +7,7 @@ import Logo from '@/components/Logo'
 
 export default function Footer() {
   return (
-    <footer className="mt-24 bg-soot text-wax">
+    <footer data-dark className="mt-24 bg-soot text-wax">
       <div className="page grid grid-cols-1 gap-12 py-16 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
         <div>
           <Link href="/" aria-label={`${store.name}, home`} className="inline-block">

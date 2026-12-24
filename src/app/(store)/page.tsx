@@ -7,7 +7,6 @@ import HeroSlider from '@/components/store/HeroSlider'
 import NewsletterForm from '@/components/store/NewsletterForm'
 import ProductCard from '@/components/store/ProductCard'
 import RecentlyViewed from '@/components/store/RecentlyViewed'
-import CandleStage from '@/components/store/candle3d/CandleStage'
 import Reveal from '@/components/store/Reveal'
 import Stars from '@/components/store/Stars'
 import { getProduct, products, productsInCategory, testimonials, topCategories } from '@/data/products'
@@ -16,7 +15,7 @@ import JsonLd from '@/components/store/JsonLd'
 import { social } from '@/data/content'
 import { campaign, store } from '@/data/store'
 import { siteUrl } from '@/lib/supabase/config'
-import { formatDate, formatPKR, fromPrice, totalStock } from '@/lib/pricing'
+import { formatDate, formatPKR, fromPrice } from '@/lib/pricing'
 import { loadCatalog } from '@/lib/catalog/server'
 
 const fragrances = [
@@ -48,21 +47,6 @@ export default async function Home() {
   ]
     .filter(p => p !== undefined)
     .slice(0, 2)
-
-  // Jar candles with scent notes, for the 3D candle
-  const stage = products
-    .filter(p => p.art.shape === 'jar' && p.notes && totalStock(p) > 0)
-    .slice(0, 5)
-    .map(p => ({
-      slug: p.slug,
-      name: p.name,
-      tagline: p.tagline,
-      notes: p.notes!,
-      price: fromPrice(p).sale,
-      hasSizes: p.variants.length > 1,
-      wax: p.art.wax,
-      vessel: p.art.vessel,
-    }))
 
   return (
     <>
@@ -146,9 +130,6 @@ export default async function Home() {
           ))}
         </div>
       </section>
-
-      {/* Compare scents on a 3D candle */}
-      {stage.length > 1 && <CandleStage candles={stage} />}
 
       {/* Active campaign. Between sales there is none and the section is left out. */}
       {campaign.name && campaign.endsAt && (

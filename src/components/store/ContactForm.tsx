@@ -2,6 +2,8 @@
 
 import { FormEvent, useState } from 'react'
 import { sendContactMessage } from '@/lib/actions/store'
+import { keepDemoMessage } from '@/lib/demo-messages'
+import { isSupabaseConfigured } from '@/lib/supabase/config'
 import Honeypot from './Honeypot'
 
 export default function ContactForm() {
@@ -20,13 +22,24 @@ export default function ContactForm() {
     if (values.message.trim().length < 10) found.message = 'Tell us a little more, at least 10 characters.'
     setErrors(found)
     if (Object.keys(found).length > 0) return
-    // A bot filled the hidden field: show success and send nothing
-    if (trap) return setSent(true)
+    // The hidden field was filled, by a bot or by the browser's autofill.
+    // Never claim success here: a person can press Send again and get through.
+    if (trap) {
+      setTrap('')
+      return setErrors({ message: 'Your message was not sent yet. Please press Send message once more.' })
+    }
     setSending(true)
-    const result = await sendContactMessage(values)
-    setSending(false)
-    if (!result.ok) return setErrors({ message: result.error })
-    setSent(true)
+    try {
+      const result = await sendContactMessage(values)
+      if (!result.ok) return setErrors({ message: result.error })
+      if (!isSupabaseConfigured && !keepDemoMessage(values))
+        return setErrors({ message: 'Your browser blocked saving this message. Please message us on WhatsApp.' })
+      setSent(true)
+    } catch {
+      setErrors({ message: 'Your message could not be sent. Check your connection and try again.' })
+    } finally {
+      setSending(false)
+    }
   }
 
   if (sent) {
@@ -75,7 +88,7 @@ export default function ContactForm() {
         {errors.message && <p className="field-error">{errors.message}</p>}
       </div>
       <Honeypot value={trap} onChange={setTrap} />
-      <button type="submit" disabled={sending} className="btn-primary">
+      <button type="submit" disabled={sending} aria-busy={sending} className="btn-primary">
         {sending ? 'Sending…' : 'Send message'}
       </button>
     </form>

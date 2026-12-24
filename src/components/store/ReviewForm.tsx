@@ -197,7 +197,7 @@ export default function ReviewForm({ productId, productName }: { productId: stri
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={state === 'sending'} className="btn-primary">
+        <button type="submit" disabled={state === 'sending'} aria-busy={state === 'sending'} className="btn-primary">
           {state === 'sending' ? 'Sending…' : 'Send review'}
         </button>
         <button type="button" onClick={() => setOpen(false)} className="btn-outline">

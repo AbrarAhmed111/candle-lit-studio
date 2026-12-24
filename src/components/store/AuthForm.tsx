@@ -105,7 +105,13 @@ export default function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
           </p>
         )}
 
-        <button type="button" onClick={google} disabled={googling} className="btn-outline mt-8 w-full gap-3 bg-linen">
+        <button
+          type="button"
+          onClick={google}
+          disabled={googling}
+          aria-busy={googling}
+          className="btn-outline mt-8 w-full gap-3 bg-linen"
+        >
           <FcGoogle size={20} aria-hidden />
           {googling ? 'Opening Google…' : 'Continue with Google'}
         </button>
@@ -150,7 +156,7 @@ export default function AuthForm({ mode }: { mode: 'signin' | 'signup' }) {
             {errors.password && <p className="field-error">{errors.password}</p>}
           </div>
 
-          <button type="submit" disabled={busy} className="btn-primary w-full">
+          <button type="submit" disabled={busy} aria-busy={busy} className="btn-primary w-full">
             {busy ? 'One moment…' : isSignup ? 'Create account' : 'Sign in'}
           </button>
           {notice && (

@@ -29,6 +29,8 @@ export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  // True while a dark section is behind the header, so it can match it
+  const [onDark, setOnDark] = useState(false)
   const [query, setQuery] = useState('')
   const cartCount = useAppSelector(s => s.cart.items.reduce((n, i) => n + i.qty, 0))
   const wishCount = useAppSelector(s => s.wishlist.ids.length)
@@ -52,11 +54,24 @@ export default function Header() {
   }, [pathname, dispatch])
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24)
+    const onScroll = () => {
+      setScrolled(window.scrollY > 24)
+      // 32px down is the middle of the header once it has shrunk
+      setOnDark(
+        Array.from(document.querySelectorAll('[data-dark]')).some(section => {
+          const { top, bottom } = section.getBoundingClientRect()
+          return top <= 32 && bottom > 32
+        }),
+      )
+    }
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [pathname])
 
   // Escape closes whichever panel is open
   useEffect(() => {
@@ -89,17 +104,20 @@ export default function Header() {
   }
 
   const overHero = darkHeroPaths.includes(pathname) && !scrolled && !searchOpen
-  const iconBtn = 'relative grid h-11 w-11 place-items-center rounded-full transition-colors hover:bg-caramel/15'
+  const iconBtn =
+    'relative grid h-11 w-11 place-items-center rounded-full transition-[background-color] hover:bg-caramel/15'
 
   return (
     <>
       <header
         className={clsx(
-          'fixed inset-x-0 top-0 z-40 transition-[transform,background-color,color,box-shadow] duration-500',
+          'fixed inset-x-0 top-0 z-40 transition-[transform,background-color,color,box-shadow] duration-300',
           scrolled && '-translate-y-8',
           overHero
             ? 'bg-transparent text-ivory'
-            : 'bg-ivory/80 text-espresso shadow-[0_10px_30px_-22px_rgba(46,31,23,0.6)] backdrop-blur-xl',
+            : onDark && !searchOpen
+              ? 'bg-soot/85 text-ivory backdrop-blur-xl'
+              : 'bg-ivory/95 text-espresso shadow-[0_10px_30px_-22px_rgba(46,31,23,0.6)] backdrop-blur-xl',
         )}
       >
         <p className="flex h-8 items-center justify-center bg-espresso px-3 text-[0.72rem] text-ivory sm:text-[0.8rem]">

@@ -21,6 +21,7 @@ import { localOrders } from '@/lib/orders'
 import { seedShop } from '@/data/admin-seed'
 import { useLiveUpdates } from './useLiveUpdates'
 import { localInquiries } from '@/lib/inquiries'
+import { demoMessages, mergeMessages } from '@/lib/demo-messages'
 import type { SiteContent } from '@/data/content'
 
 export { seedShop }
@@ -362,6 +363,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       settings: { ...shopRef.current.settings, ...saved?.settings },
       finance: saved?.finance ?? shopRef.current.finance,
       inquiries,
+      inbox: mergeMessages(saved?.inbox ?? shopRef.current.inbox, demoMessages()),
     }
     shopRef.current = merged
     setShopState(merged)

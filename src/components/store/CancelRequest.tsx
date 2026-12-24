@@ -60,7 +60,12 @@ export default function CancelRequest({ order }: { order: Order }) {
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="submit" disabled={state === 'sending'} className="btn-primary min-h-11 px-5 text-sm">
+        <button
+          type="submit"
+          disabled={state === 'sending'}
+          aria-busy={state === 'sending'}
+          className="btn-primary min-h-11 px-5 text-sm"
+        >
           {state === 'sending' ? 'Sending…' : 'Ask to cancel'}
         </button>
         <button type="button" onClick={() => setOpen(false)} className="btn-outline min-h-11 px-5 text-sm">

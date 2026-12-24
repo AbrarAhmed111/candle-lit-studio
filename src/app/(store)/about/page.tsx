@@ -20,7 +20,7 @@ export default async function AboutPage() {
 
   return (
     <>
-      <section className="bg-soot text-ivory">
+      <section data-dark="top" className="bg-soot text-ivory">
         <div className="page grid grid-cols-1 items-end gap-8 pt-36 md:grid-cols-[1.3fr_1fr] lg:pt-48">
           <div className="pb-14 lg:pb-24">
             <h1 className="text-5xl italic lg:text-7xl">

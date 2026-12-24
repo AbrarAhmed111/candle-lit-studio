@@ -77,7 +77,7 @@ export default function TrackOrder() {
             {error}
           </p>
         )}
-        <button type="submit" disabled={busy} className="btn-primary mt-6">
+        <button type="submit" disabled={busy} aria-busy={busy} className="btn-primary mt-6">
           {busy ? 'Looking…' : 'Find my order'}
         </button>
       </form>

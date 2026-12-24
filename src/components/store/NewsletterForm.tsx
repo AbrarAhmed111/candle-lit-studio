@@ -7,13 +7,17 @@ import Honeypot from './Honeypot'
 
 export default function NewsletterForm({ tone = 'light' }: { tone?: 'light' | 'dark' }) {
   const [email, setEmail] = useState('')
-  const [state, setState] = useState<'idle' | 'error' | 'done'>('idle')
+  const [state, setState] = useState<'idle' | 'error' | 'again' | 'done'>('idle')
   const [trap, setTrap] = useState('')
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setState('error')
-    if (trap) return setState('done')
+    // Filled by a bot or by autofill: a person can press Subscribe again
+    if (trap) {
+      setTrap('')
+      return setState('again')
+    }
     const result = await subscribeToNewsletter(email, 'Footer')
     if (!result.ok) return setState('error')
     setState('done')
@@ -52,9 +56,9 @@ export default function NewsletterForm({ tone = 'light' }: { tone?: 'light' | 'd
           Subscribe
         </button>
       </div>
-      {state === 'error' && (
+      {(state === 'error' || state === 'again') && (
         <p className={clsx('mt-2 text-sm', tone === 'dark' ? 'text-ember' : 'text-wine')}>
-          Enter an email address like name@example.com.
+          {state === 'again' ? 'Please press Subscribe once more.' : 'Enter an email address like name@example.com.'}
         </p>
       )}
     </form>

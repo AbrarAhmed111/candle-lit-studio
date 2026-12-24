@@ -65,7 +65,12 @@ export function ForgotPasswordForm() {
             />
             {error && <p className="field-error">{error}</p>}
           </div>
-          <button type="submit" disabled={state === 'sending'} className="btn-primary w-full">
+          <button
+            type="submit"
+            disabled={state === 'sending'}
+            aria-busy={state === 'sending'}
+            className="btn-primary w-full"
+          >
             {state === 'sending' ? 'Sending…' : 'Send reset link'}
           </button>
         </form>
@@ -146,7 +151,7 @@ export function ResetPasswordForm() {
             </p>
           )}
         </div>
-        <button type="submit" disabled={busy} className="btn-primary w-full">
+        <button type="submit" disabled={busy} aria-busy={busy} className="btn-primary w-full">
           {busy ? 'Saving…' : 'Save new password'}
         </button>
       </form>
