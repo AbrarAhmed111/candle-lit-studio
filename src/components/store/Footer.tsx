@@ -1,9 +1,11 @@
+import Image from 'next/image'
 import Link from 'next/link'
 import { FaFacebookF, FaInstagram, FaWhatsapp } from 'react-icons/fa'
 import { topCategories } from '@/data/products'
 import { builtBy, store } from '@/data/store'
 import NewsletterForm from './NewsletterForm'
 import Logo from '@/components/Logo'
+import devAbby from '@/assets/img/devabby.png'
 
 export default function Footer() {
   return (
@@ -75,14 +77,11 @@ export default function Footer() {
             className="group flex items-center gap-3 text-xs font-semibold tracking-[0.14em] text-wax/70 hover:text-ivory"
           >
             BUILT BY
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={builtBy.logo}
+            <Image
+              src={devAbby}
               alt="DevAbby"
-              width={1117}
-              height={223}
-              loading="lazy"
-              className="h-8 w-auto rounded-lg transition-transform duration-300 group-hover:scale-105"
+              sizes="160px"
+              className="h-6 w-auto transition-transform duration-300 group-hover:scale-105"
             />
           </a>
           <p className="flex gap-5">

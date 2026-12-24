@@ -73,7 +73,6 @@ export const couriers = [
 
 export const builtBy = {
   url: 'https://www.abrarahmed.pro',
-  logo: 'https://www.abrarahmed.pro/assets/devAbby-fulllogo-C9-MX7QK.png',
 }
 
 export const campaign = {
