@@ -453,6 +453,23 @@
   animation: breathe 5s ease-in-out infinite;
 }
 
+/* ---------- Header at the top of the page ---------- */
+
+/* The stylesheet looks at the page itself instead of its address. The address
+   can differ between the prebuilt HTML and the browser, which left cream text
+   on a cream strip on the live homepage. */
+.header-top {
+  @apply bg-ivory/95 text-espresso shadow-[0_10px_30px_-22px_rgba(46,31,23,0.6)];
+}
+
+body:has([data-dark='top']) .header-top {
+  @apply bg-transparent text-ivory shadow-none;
+}
+
+body:has([data-dark='top']) .header-spacer {
+  display: none;
+}
+
 /* ---------- 3D scroll effects ---------- */
 
 /* Tied to the scroll position itself, forwards and backwards, and run by the

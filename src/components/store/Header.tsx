@@ -19,9 +19,6 @@ const links = [
   { href: '/track-order', label: 'Track order' },
 ]
 
-// Pages that open with a dark full-bleed hero the header floats over
-const darkHeroPaths = ['/', '/about']
-
 export default function Header() {
   const router = useRouter()
   const pathname = usePathname()
@@ -103,7 +100,7 @@ export default function Header() {
     setSearchOpen(false)
   }
 
-  const overHero = darkHeroPaths.includes(pathname) && !scrolled && !searchOpen
+  const atTop = !scrolled && !searchOpen
   const iconBtn =
     'relative grid h-11 w-11 place-items-center rounded-full transition-[background-color] hover:bg-caramel/15'
 
@@ -113,8 +110,9 @@ export default function Header() {
         className={clsx(
           'fixed inset-x-0 top-0 z-40 transition-[transform,background-color,color,box-shadow] duration-300',
           scrolled && '-translate-y-8',
-          overHero
-            ? 'bg-transparent text-ivory'
+          // See .header-top in globals.css: light, or clear over a dark opening picture
+          atTop
+            ? 'header-top'
             : onDark && !searchOpen
               ? 'bg-soot/85 text-ivory backdrop-blur-xl'
               : 'bg-ivory/95 text-espresso shadow-[0_10px_30px_-22px_rgba(46,31,23,0.6)] backdrop-blur-xl',
@@ -260,8 +258,8 @@ export default function Header() {
         )}
       </header>
 
-      {/* Fixed header needs a spacer everywhere except over a dark hero */}
-      {!darkHeroPaths.includes(pathname) && <div aria-hidden className="h-24 lg:h-28" />}
+      {/* Makes room for the fixed header. Hidden by globals.css where a dark picture runs behind it. */}
+      <div aria-hidden className="header-spacer h-24 lg:h-28" />
 
       {menuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
